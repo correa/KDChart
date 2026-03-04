@@ -10,8 +10,6 @@
 
 #include "KDChartModelDataCache_p.h"
 
-#include <limits>
-
 using namespace KDChart::ModelDataCachePrivate;
 
 ModelSignalMapperConnector::ModelSignalMapperConnector(ModelSignalMapper &mapper)

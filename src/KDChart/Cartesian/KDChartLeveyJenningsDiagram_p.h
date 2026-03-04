@@ -25,6 +25,7 @@
 #include <QDateTime>
 
 #include "KDChartLineDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
 #include "KDChartThreeDLineAttributes.h"
 
 #include <KDABLibFakes>
@@ -70,6 +71,8 @@ public:
 
     mutable float calculatedMeanValue;
     mutable float calculatedStandardDeviation;
+
+    AnimationValueCache m_animationCache;
 };
 
 KDCHART_IMPL_DERIVED_DIAGRAM(LeveyJenningsDiagram, LineDiagram, LeveyJenningsCoordinatePlane)

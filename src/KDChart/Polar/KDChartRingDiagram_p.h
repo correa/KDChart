@@ -23,6 +23,8 @@
 //
 
 #include "KDChartAbstractPieDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
+#include <QVector>
 
 #include <KDABLibFakes>
 
@@ -50,6 +52,12 @@ public:
         relativeThickness = rhs.relativeThickness;
         expandWhenExploded = rhs.expandWhenExploded;
     }
+
+    AnimationValueCache m_animationCache;
+    qreal currentAnimationProgress = 1.0;
+    bool currentAnimationReplayFromZero = false;
+    QVector<qreal> currentFrameValues;
+    QVector<qreal> currentDatasetTotals;
 
 protected:
     // this information needed temporarily at drawing time

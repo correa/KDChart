@@ -12,11 +12,7 @@
 
 #include <cmath>
 
-using namespace std;
-
-using namespace std;
-
-extern const qreal Sqrt3 = sqrt(3.0);
+extern const qreal Sqrt3 = std::sqrt(3.0);
 extern const qreal TriangleWidth = 1.0;
 extern const qreal TriangleHeight = 0.5 * Sqrt3;
 extern const QPointF TriangleTop(0.5, TriangleHeight);

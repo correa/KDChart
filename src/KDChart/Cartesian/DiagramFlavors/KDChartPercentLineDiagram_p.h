@@ -12,6 +12,7 @@
 #define KDCHARTPERCENTLINEDIAGRAM_P_H
 
 #include "KDChartLineDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
 
 namespace KDChart {
 
@@ -27,8 +28,10 @@ public:
     void paint(PaintContext *ctx) override;
 
 private:
+
     void paintWithLines(PaintContext *ctx);
     void paintWithSplines(PaintContext *ctx, qreal tension);
+    AnimationValueCache m_animationCache;
 };
 }
 

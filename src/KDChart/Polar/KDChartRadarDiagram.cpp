@@ -86,6 +86,12 @@ void RadarDiagram::paintEvent(QPaintEvent *)
 
 void RadarDiagram::paint(PaintContext *ctx)
 {
+    const bool hasData = checkInvariants(true);
+    const int rowCount = hasData ? model()->rowCount(rootIndex()) : 0;
+    const int colCount = hasData ? model()->columnCount(rootIndex()) : 0;
+    AnimationFrame animationFrame(d->m_animationCache, ctx, rowCount, colCount, d->currentFrameValues);
+    d->currentAnimationProgress = animationFrame.progress();
+
     qreal dummy1, dummy2;
     paint(ctx, true, dummy1, dummy2);
     paint(ctx, false, dummy1, dummy2);
@@ -193,7 +199,9 @@ void RadarDiagram::paint(PaintContext *ctx,
         for (iCol = 0; iCol < colCount; ++iCol) {
             for (iRow = 0; iRow < rowCount; ++iRow) {
                 QModelIndex index = model()->index(iRow, iCol, rootIndex()); // checked
-                const qreal value = model()->data(index).toReal();
+                qreal value = model()->data(index).toReal();
+                value = d->m_animationCache.animatedValueForCell(iRow, iCol, colCount, value, d->currentAnimationProgress);
+                d->m_animationCache.storeFrameValue(d->currentFrameValues, iRow, iCol, colCount, value);
                 QPointF point = scaleToRealPosition(QPointF(value, iRow), ctx->rectangle(), destRect, *ctx->coordinatePlane());
                 d->addLabel(&d->labelPaintCache, index, nullptr, PositionPoints(point),
                             Position::Center, Position::Center, value);
@@ -232,7 +240,9 @@ void RadarDiagram::paint(PaintContext *ctx,
             QPointF point0;
             for (iRow = 0; iRow < rowCount; ++iRow) {
                 QModelIndex index = model()->index(iRow, iCol, rootIndex()); // checked
-                const qreal value = model()->data(index).toReal();
+                qreal value = model()->data(index).toReal();
+                value = d->m_animationCache.animatedValueForCell(iRow, iCol, colCount, value, d->currentAnimationProgress);
+                d->m_animationCache.storeFrameValue(d->currentFrameValues, iRow, iCol, colCount, value);
                 QPointF point = scaleToRealPosition(QPointF(value, d->reverseData ? (rowCount - iRow) : iRow), ctx->rectangle(), destRect, *ctx->coordinatePlane());
                 polygon.append(point);
                 if (!iRow)

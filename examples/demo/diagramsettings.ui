@@ -75,6 +75,70 @@
     </widget>
    </item>
    <item>
+    <widget class="QGroupBox" name="groupBoxAnimation">
+     <property name="title">
+      <string>Animation</string>
+     </property>
+     <layout class="QVBoxLayout" name="verticalLayoutAnimation">
+      <item>
+       <widget class="QCheckBox" name="animationEnabled">
+        <property name="text">
+         <string>Enable Animation</string>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QCheckBox" name="seriesAnimation">
+        <property name="text">
+         <string>Animate Series</string>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="horizontalLayoutAnimationDuration">
+        <item>
+         <widget class="QLabel" name="animationDurationLabel">
+          <property name="text">
+           <string>Duration (ms)</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QSpinBox" name="animationDuration">
+          <property name="maximum">
+           <number>10000</number>
+          </property>
+          <property name="singleStep">
+           <number>50</number>
+          </property>
+          <property name="value">
+           <number>1000</number>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </item>
+      <item>
+       <layout class="QHBoxLayout" name="horizontalLayoutAnimationEasing">
+        <item>
+         <widget class="QLabel" name="animationEasingLabel">
+          <property name="text">
+           <string>Easing</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QComboBox" name="animationEasing"/>
+        </item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item>
     <widget class="QGroupBox" name="groupBox_3">
      <property name="title">
       <string>Diagram Background</string>

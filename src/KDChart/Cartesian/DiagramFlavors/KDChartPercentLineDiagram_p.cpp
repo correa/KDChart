@@ -20,7 +20,6 @@
 #include "PaintingHelpers_p.h"
 
 using namespace KDChart;
-using namespace std;
 
 PercentLineDiagram::PercentLineDiagram(LineDiagram *d)
     : LineDiagramType(d)
@@ -62,6 +61,12 @@ void PercentLineDiagram::paintWithLines(PaintContext *ctx)
 
     const int columnCount = compressor().modelDataColumns();
     const int rowCount = compressor().modelDataRows();
+    if (columnCount == 0 || rowCount == 0)
+        return;
+
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, columnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
     // FIXME integrate column index retrieval to compressor:
     int maxFound = 0;
@@ -85,18 +90,25 @@ void PercentLineDiagram::paintWithLines(PaintContext *ctx)
     qreal sumValues = 0;
     QVector<qreal> percentSumValues;
 
-    // calculate sum of values for each column and store
+    // calculate per-row percent sums from the current animation frame
     for (int row = 0; row < rowCount; ++row) {
         for (int col = 0; col < columnCount; ++col) {
             const CartesianDiagramDataCompressor::CachePosition position(row, col);
             CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
+            const int valueIdx = m_animationCache.cacheIndex(row, col, columnCount);
             const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
             const LineAttributes laCell = diagram()->lineAttributes(sourceIndex);
             const LineAttributes::MissingValuesPolicy policy = laCell.missingValuesPolicy();
             if (ISNAN(point.value) && policy == LineAttributes::MissingValuesAreBridged)
                 point.value = interpolateMissingValue(position);
-            if (point.value > 0)
-                sumValues += point.value;
+            if (!ISNAN(point.value)) {
+                point.value = m_animationCache.animatedValueForCell(row, col, columnCount, point.value, animationProgress);
+                frameValues[valueIdx] = point.value;
+                if (point.value > 0)
+                    sumValues += point.value;
+            } else {
+                frameValues[valueIdx] = NaN;
+            }
             if (col == lastVisibleColumn) {
                 percentSumValues << sumValues;
                 sumValues = 0;
@@ -118,37 +130,36 @@ void PercentLineDiagram::paintWithLines(PaintContext *ctx)
             const CartesianDiagramDataCompressor::CachePosition position(row, column);
             CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
             const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+            const int valueIdx = m_animationCache.cacheIndex(row, column, columnCount);
             const LineAttributes laCell = diagram()->lineAttributes(sourceIndex);
             const bool bDisplayCellArea = laCell.displayArea();
+
+            point.value = (valueIdx >= 0 && valueIdx < frameValues.size())
+                ? frameValues.at(valueIdx)
+                : m_animationCache.animatedValueForCell(row, column, columnCount, point.value, animationProgress);
 
             qreal stackedValues = 0, nextValues = 0, nextKey = 0;
             for (int column2 = column;
                  column2 >= 0; // datasetDimension() - 1;
                  column2 -= 1) // datasetDimension() )
             {
-                const CartesianDiagramDataCompressor::CachePosition position(row, column2);
-                CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
-
-                const LineAttributes::MissingValuesPolicy policy = laCell.missingValuesPolicy();
-                if (ISNAN(point.value) && policy == LineAttributes::MissingValuesAreBridged)
-                    point.value = interpolateMissingValue(position);
-
-                const qreal val = point.value;
+                const int stackedIdx = m_animationCache.cacheIndex(row, column2, columnCount);
+                qreal val = (stackedIdx >= 0 && stackedIdx < frameValues.size())
+                    ? frameValues.at(stackedIdx)
+                    : NaN;
                 if (val > 0)
                     stackedValues += val;
                 // qDebug() << valueForCell( iRow, iColumn2 );
                 if (row + 1 < rowCount) {
-                    const CartesianDiagramDataCompressor::CachePosition position(row + 1, column2);
-                    CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
-
-                    const LineAttributes::MissingValuesPolicy policy = laCell.missingValuesPolicy();
-                    if (ISNAN(point.value) && policy == LineAttributes::MissingValuesAreBridged)
-                        point.value = interpolateMissingValue(position);
-
-                    const qreal val = point.value;
-                    if (val > 0)
-                        nextValues += val;
-                    nextKey = point.key;
+                    const int nextIdx = m_animationCache.cacheIndex(row + 1, column2, columnCount);
+                    const qreal nextVal = (nextIdx >= 0 && nextIdx < frameValues.size())
+                        ? frameValues.at(nextIdx)
+                        : NaN;
+                    if (nextVal > 0)
+                        nextValues += nextVal;
+                    const CartesianDiagramDataCompressor::CachePosition nextPosition(row + 1, column2);
+                    const CartesianDiagramDataCompressor::DataPoint nextPoint = compressor().data(nextPosition);
+                    nextKey = nextPoint.key;
                 }
             }
             if (percentSumValues.at(row) != 0)
@@ -223,6 +234,12 @@ void PercentLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
 
     const int columnCount = compressor().modelDataColumns();
     const int rowCount = compressor().modelDataRows();
+    if (columnCount == 0 || rowCount == 0)
+        return;
+
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, columnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
     Q_ASSERT(dynamic_cast<CartesianCoordinatePlane *>(ctx->coordinatePlane()));
     const auto plane = static_cast<CartesianCoordinatePlane *>(ctx->coordinatePlane());
@@ -251,18 +268,25 @@ void PercentLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
     qreal sumValues = 0;
     QVector<qreal> percentSumValues;
 
-    // calculate sum of values for each column and store
+    // calculate per-row percent sums from the current animation frame
     for (int row = 0; row < rowCount; ++row) {
         for (int col = 0; col < columnCount; ++col) {
             const CartesianDiagramDataCompressor::CachePosition position(row, col);
             CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
+            const int valueIdx = m_animationCache.cacheIndex(row, col, columnCount);
             const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
             const LineAttributes laCell = diagram()->lineAttributes(sourceIndex);
             const LineAttributes::MissingValuesPolicy policy = laCell.missingValuesPolicy();
             if (ISNAN(point.value) && policy == LineAttributes::MissingValuesAreBridged)
                 point.value = interpolateMissingValue(position);
-            if (point.value > 0)
-                sumValues += point.value;
+            if (!ISNAN(point.value)) {
+                point.value = m_animationCache.animatedValueForCell(row, col, columnCount, point.value, animationProgress);
+                frameValues[valueIdx] = point.value;
+                if (point.value > 0)
+                    sumValues += point.value;
+            } else {
+                frameValues[valueIdx] = NaN;
+            }
             if (col == lastVisibleColumn) {
                 percentSumValues << sumValues;
                 sumValues = 0;
@@ -282,6 +306,7 @@ void PercentLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
             const CartesianDiagramDataCompressor::CachePosition position(row, column);
             CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
             const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+            const int valueIdx = m_animationCache.cacheIndex(row, column, columnCount);
 
             const LineAttributes laCell = diagram()->lineAttributes(sourceIndex);
             const bool bDisplayCellArea = laCell.displayArea();
@@ -291,19 +316,32 @@ void PercentLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
             if (ISNAN(point.value) && policy == LineAttributes::MissingValuesShownAsZero)
                 point.value = 0.0;
 
+            point.value = (valueIdx >= 0 && valueIdx < frameValues.size())
+                ? frameValues.at(valueIdx)
+                : m_animationCache.animatedValueForCell(row, column, columnCount, point.value, animationProgress);
+
             // TODO: revert back to lambdas when we stop caring about pre-C++11
             // See the Qt6 port
 
             struct valueAtLambda
             {
-                valueAtLambda(int rowCount, PercentLineDiagram *_this, LineAttributes::MissingValuesPolicy policy)
+                valueAtLambda(int rowCount, int columnCount,
+                              const QVector<qreal> *frameValues,
+                              qreal animationProgress,
+                              PercentLineDiagram *_this, LineAttributes::MissingValuesPolicy policy)
                     : rowCount(rowCount)
+                    , columnCount(columnCount)
+                    , frameValues(frameValues)
+                    , animationProgress(animationProgress)
                     , _this(_this)
                     , policy(policy)
                 {
                 }
 
                 int rowCount;
+                int columnCount;
+                const QVector<qreal> *frameValues;
+                qreal animationProgress;
                 PercentLineDiagram *_this;
                 LineAttributes::MissingValuesPolicy policy;
 
@@ -313,15 +351,23 @@ void PercentLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
                         return NAN;
                     }
 
+                    const int idx = _this->m_animationCache.cacheIndex(row, col, columnCount);
+                    if (idx >= 0 && idx < frameValues->size()) {
+                        const qreal value = frameValues->at(idx);
+                        if (!ISNAN(value)) {
+                            return value;
+                        }
+                    }
+
                     const CartesianDiagramDataCompressor::CachePosition position(row, col);
                     const CartesianDiagramDataCompressor::DataPoint point = _this->compressor().data(position);
-
-                    return !ISNAN(point.value)                              ? point.value
+                    const qreal value = !ISNAN(point.value)                              ? point.value
                         : policy == LineAttributes::MissingValuesAreBridged ? _this->interpolateMissingValue(position)
                                                                             : NAN;
+                    return _this->m_animationCache.animatedValueForCell(row, col, columnCount, value, animationProgress);
                 }
             };
-            valueAtLambda valueAt(rowCount, this, policy);
+            valueAtLambda valueAt(rowCount, columnCount, &frameValues, animationProgress, this, policy);
 
             struct safeAddLambda
             {

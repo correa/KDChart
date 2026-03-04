@@ -11,6 +11,7 @@
 #ifndef KDCHARTCHART_H
 #define KDCHARTCHART_H
 
+#include <QEasingCurve>
 #include <QWidget>
 
 #include "KDChartGlobal.h"
@@ -89,10 +90,38 @@ class KDCHART_EXPORT Chart : public QWidget
     Q_PROPERTY(int globalLeadingLeft READ globalLeadingLeft WRITE setGlobalLeadingLeft NOTIFY globalLeadingChanged)
     Q_PROPERTY(int globalLeadingRight READ globalLeadingRight WRITE setGlobalLeadingRight NOTIFY globalLeadingChanged)
     Q_PROPERTY(bool useNewLayoutSystem READ useNewLayoutSystem WRITE setUseNewLayoutSystem NOTIFY globalLeadingChanged)
+    Q_PROPERTY(KDChart::Chart::AnimationOptions animationOptions READ animationOptions WRITE setAnimationOptions)
+    Q_PROPERTY(int animationDuration READ animationDuration WRITE setAnimationDuration)
+    Q_PROPERTY(QEasingCurve animationEasingCurve READ animationEasingCurve WRITE setAnimationEasingCurve)
+    Q_PROPERTY(bool animationActive READ isAnimationActive)
+    Q_PROPERTY(qreal animationProgress READ animationProgress)
+    Q_ENUMS(AnimationOption)
+    Q_FLAGS(AnimationOptions)
 
     KDCHART_DECLARE_PRIVATE_BASE_POLYMORPHIC_QWIDGET(Chart)
 
 public:
+    /**
+     * Controls which parts of the chart may animate.
+     *
+     * \note Animation behavior is diagram-specific. Series animation is the
+     * primary supported mode in the current implementation.
+     *
+     * \sa setAnimationOptions, animationOptions
+     */
+    enum AnimationOption
+    {
+        /// Disable all chart animations.
+        NoAnimation,
+        /// Enable grid/axis animation (reserved for chart parts that support it).
+        GridAxisAnimations,
+        /// Enable series animation.
+        SeriesAnimations,
+        /// Enable all animation options.
+        AllAnimations
+    };
+    Q_DECLARE_FLAGS(AnimationOptions, AnimationOption)
+
     explicit Chart(QWidget *parent = nullptr);
     ~Chart() override;
 
@@ -106,6 +135,65 @@ public:
      */
     bool useNewLayoutSystem() const;
     void setUseNewLayoutSystem(bool value);
+
+    /**
+     * Sets which parts of the chart may animate when data or layout changes.
+     *
+     * \note This option only configures animation behavior. Actual animation
+     * support is diagram-specific.
+     */
+    void setAnimationOptions(AnimationOptions options);
+
+    /**
+     * Returns the configured animation options.
+     */
+    AnimationOptions animationOptions() const;
+
+    /**
+     * Sets the default animation duration in milliseconds.
+     *
+     * Values below zero are clamped to zero.
+     */
+    void setAnimationDuration(int msecs);
+
+    /**
+     * Returns the configured animation duration in milliseconds.
+     */
+    int animationDuration() const;
+
+    /**
+     * Sets the easing curve used for chart animations.
+     */
+    void setAnimationEasingCurve(const QEasingCurve &curve);
+
+    /**
+     * Returns the configured easing curve for chart animations.
+     */
+    QEasingCurve animationEasingCurve() const;
+
+    /**
+     * Returns whether a chart animation is currently running.
+     */
+    bool isAnimationActive() const;
+
+    /**
+     * Returns the current animation progress in range [0.0, 1.0].
+     */
+    qreal animationProgress() const;
+
+    /**
+     * Replays the current chart animation.
+     *
+     * If \a fromZero is true, series animation restarts from a zero baseline
+     * instead of interpolating from the previous frame snapshot.
+     */
+    void replayAnimation(bool fromZero = true);
+
+    /**
+     * Returns whether the currently running animation was requested to replay
+     * from a zero baseline.
+     */
+    bool isAnimationReplayFromZero() const;
 
     /**
           \brief Specify the frame attributes to be used, by default is it a thin black line.
@@ -494,5 +582,7 @@ private:
      * directory, it is sufficient to include \c $KDCHARTDIR/include
  */
 }
+
+Q_DECLARE_OPERATORS_FOR_FLAGS(KDChart::Chart::AnimationOptions)
 
 #endif

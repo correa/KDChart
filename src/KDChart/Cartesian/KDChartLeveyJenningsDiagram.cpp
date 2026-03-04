@@ -25,7 +25,6 @@
 #include <KDABLibFakes>
 
 using namespace KDChart;
-using namespace std;
 
 LeveyJenningsDiagram::Private::Private()
 {
@@ -513,6 +512,9 @@ void LeveyJenningsDiagram::paint(PaintContext *ctx)
 
     const QAbstractItemModel &m = *model();
     const int rowCount = m.rowCount(rootIndex());
+    AnimationFrame animationFrame(d->m_animationCache, ctx, rowCount, 1);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
     const unsigned int minTime = timeRange().first.toSecsSinceEpoch();
 
@@ -548,6 +550,7 @@ void LeveyJenningsDiagram::paint(PaintContext *ctx)
 
         if (vValue.isNull()) {
             hadMissingValue = true;
+            frameValues[row] = NaN;
         } else {
             if (!vExpectedMean.isNull() && !vExpectedSD.isNull()) {
                 // this calculates the 'logical' value relative to the expected mean and SD of this point
@@ -555,8 +558,10 @@ void LeveyJenningsDiagram::paint(PaintContext *ctx)
                 value /= expectedSD;
                 value *= d->expectedStandardDeviation;
                 value += d->expectedMeanValue;
-                point = ctx->coordinatePlane()->translate(QPointF(xValue, value));
             }
+            value = d->m_animationCache.animatedValueForRow(row, value, animationProgress);
+            frameValues[row] = value;
+            point = ctx->coordinatePlane()->translate(QPointF(xValue, value));
 
             if (prevLot == lot) {
                 const QPen pen = painter->pen();

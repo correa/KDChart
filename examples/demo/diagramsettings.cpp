@@ -15,6 +15,7 @@
 
 #include <QColorDialog>
 #include <QFileDialog>
+#include <QSignalBlocker>
 #include <QStyleFactory>
 
 #include <KDChart/KDChartThreeDBarAttributes>
@@ -26,6 +27,7 @@
 #include <KDChart/KDChartChart>
 #include <KDChart/KDChartLineDiagram>
 #include <KDChart/KDChartPieDiagram>
+#include <QEasingCurve>
 
 #include <KDChart/KDChartBackgroundAttributes>
 
@@ -48,6 +50,8 @@ public Q_SLOTS:
     void changeBackgroundColor();
     void changeBackgroundVisibility();
     void changeAutoGradient();
+    void changeAnimation();
+    void updateAnimationUiState();
 };
 
 DiagramSettings::Private::Private(Chart *chart, DiagramSettings *q)
@@ -65,6 +69,45 @@ DiagramSettings::Private::~Private()
 void DiagramSettings::Private::changeAutoGradient()
 {
     changeThreeD();
+}
+
+void DiagramSettings::Private::updateAnimationUiState()
+{
+    const bool enabled = ui->animationEnabled->checkState() == Qt::Checked;
+    ui->seriesAnimation->setEnabled(enabled);
+    ui->animationDurationLabel->setEnabled(enabled);
+    ui->animationDuration->setEnabled(enabled);
+    ui->animationEasingLabel->setEnabled(enabled);
+    ui->animationEasing->setEnabled(enabled);
+}
+
+void DiagramSettings::Private::changeAnimation()
+{
+    if (!m_chart) {
+        return;
+    }
+
+    updateAnimationUiState();
+
+    Chart::AnimationOptions options = Chart::NoAnimation;
+    if (ui->animationEnabled->checkState() == Qt::Checked) {
+        if (ui->seriesAnimation->checkState() == Qt::Checked) {
+            options |= Chart::SeriesAnimations;
+        }
+    }
+
+    m_chart->setAnimationOptions(options);
+    m_chart->setAnimationDuration(ui->animationDuration->value());
+
+    const QEasingCurve::Type easingType =
+        static_cast<QEasingCurve::Type>(ui->animationEasing->currentData().toInt());
+    m_chart->setAnimationEasingCurve(QEasingCurve(easingType));
+
+    if (options != Chart::NoAnimation) {
+        m_chart->replayAnimation(true);
+    } else {
+        m_chart->update();
+    }
 }
 
 void DiagramSettings::Private::changeThreeD()
@@ -165,12 +208,24 @@ void DiagramSettings::Private::init()
 #ifdef Q_OS_LINUX
     ui->diagramBackground->setStyle(QStyleFactory::create(QStringLiteral("cleanlooks")));
 #endif
+    ui->animationEasing->addItem(QObject::tr("Out Cubic"), QEasingCurve::OutCubic);
+    ui->animationEasing->addItem(QObject::tr("In Out Cubic"), QEasingCurve::InOutCubic);
+    ui->animationEasing->addItem(QObject::tr("Out Quad"), QEasingCurve::OutQuad);
+    ui->animationEasing->addItem(QObject::tr("In Out Quad"), QEasingCurve::InOutQuad);
+    ui->animationEasing->addItem(QObject::tr("Out Quart"), QEasingCurve::OutQuart);
+    ui->animationEasing->addItem(QObject::tr("In Out Quart"), QEasingCurve::InOutQuart);
+    ui->animationEasing->addItem(QObject::tr("Out Back"), QEasingCurve::OutBack);
+    ui->animationEasing->addItem(QObject::tr("Linear"), QEasingCurve::Linear);
 
     connect(ui->threeDSelector, &QCheckBox::toggled, this, &Private::changeThreeD);
     connect(ui->diagramBackground, &QPushButton::clicked, this, &Private::changeBackgroundColor);
     connect(ui->visibleBtn, &QCheckBox::toggled, this, &Private::changeBackgroundVisibility);
     connect(ui->barHeightInput, QOverload<int>::of(&QSpinBox::valueChanged), this, &Private::changeThreeD);
     connect(ui->autoGradient, &QCheckBox::toggled, this, &Private::changeAutoGradient);
+    connect(ui->animationEnabled, &QCheckBox::toggled, this, &Private::changeAnimation);
+    connect(ui->seriesAnimation, &QCheckBox::toggled, this, &Private::changeAnimation);
+    connect(ui->animationDuration, QOverload<int>::of(&QSpinBox::valueChanged), this, &Private::changeAnimation);
+    connect(ui->animationEasing, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &Private::changeAnimation);
 
     qq->refreshSettings();
 }
@@ -197,6 +252,11 @@ DiagramSettings::~DiagramSettings()
 void DiagramSettings::refreshSettings()
 {
     if (d->m_chart && d->m_chart->coordinatePlane() && d->m_chart->coordinatePlane()->diagram()) {
+        const QSignalBlocker animationEnabledBlocker(d->ui->animationEnabled);
+        const QSignalBlocker seriesAnimationBlocker(d->ui->seriesAnimation);
+        const QSignalBlocker animationDurationBlocker(d->ui->animationDuration);
+        const QSignalBlocker animationEasingBlocker(d->ui->animationEasing);
+
         auto *bars = qobject_cast<BarDiagram *>(d->m_chart->coordinatePlane()->diagram());
         auto *lines = qobject_cast<LineDiagram *>(d->m_chart->coordinatePlane()->diagram());
         auto *pie = qobject_cast<PieDiagram *>(d->m_chart->coordinatePlane()->diagram());
@@ -219,6 +279,21 @@ void DiagramSettings::refreshSettings()
         else
             palette.setBrush(QPalette::Button, this->palette().brush(QPalette::Button));
         d->ui->diagramBackground->setPalette(palette);
+
+        const Chart::AnimationOptions options = d->m_chart->animationOptions();
+        d->ui->animationEnabled->setCheckState(options == Chart::NoAnimation ? Qt::Unchecked : Qt::Checked);
+        d->ui->seriesAnimation->setCheckState(options.testFlag(Chart::SeriesAnimations) ? Qt::Checked : Qt::Unchecked);
+        d->ui->animationDuration->setValue(d->m_chart->animationDuration());
+
+        const QEasingCurve::Type easingType = d->m_chart->animationEasingCurve().type();
+        int easingIndex = d->ui->animationEasing->findData(easingType);
+        if (easingIndex < 0) {
+            easingIndex = d->ui->animationEasing->findData(QEasingCurve::OutCubic);
+        }
+        if (easingIndex >= 0) {
+            d->ui->animationEasing->setCurrentIndex(easingIndex);
+        }
+        d->updateAnimationUiState();
     }
 }
 

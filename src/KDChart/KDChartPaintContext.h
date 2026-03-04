@@ -41,6 +41,15 @@ public:
     AbstractCoordinatePlane *coordinatePlane() const;
     void setCoordinatePlane(AbstractCoordinatePlane *plane);
 
+    bool isAnimationActive() const;
+    void setAnimationActive(bool active);
+
+    qreal animationProgress() const;
+    void setAnimationProgress(qreal progress);
+
+    bool isAnimationReplayFromZero() const;
+    void setAnimationReplayFromZero(bool replayFromZero);
+
 private:
     class Private;
     Private *_d;

@@ -18,7 +18,6 @@
 #include "KDChartZoomParameters.h"
 
 #include <cmath>
-#include <limits>
 
 namespace KDChart {
 

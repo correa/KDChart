@@ -10,6 +10,7 @@
 
 #include "KDChartCartesianDiagramDataCompressor_p.h"
 
+#include <cmath>
 #include <QAbstractItemModel>
 #include <QtDebug>
 
@@ -18,7 +19,6 @@
 #include <KDABLibFakes>
 
 using namespace KDChart;
-using namespace std;
 
 CartesianDiagramDataCompressor::CartesianDiagramDataCompressor(QObject *parent)
     : QObject(parent)
@@ -553,9 +553,9 @@ QModelIndexList CartesianDiagramDataCompressor::mapToModel(const CachePosition &
         // here, indexes per column is usually but not always 1 (e.g. stock diagrams can have three
         // or four dimensions: High-Low-Close or Open-High-Low-Close)
         const qreal ipp = indexesPerPixel();
-        const int baseRow = floor(position.row * ipp);
+        const int baseRow = std::floor(position.row * ipp);
         // the following line needs to work for the last row(s), too...
-        const int endRow = floor((position.row + 1) * ipp);
+        const int endRow = std::floor((position.row + 1) * ipp);
         for (int row = baseRow; row < endRow; ++row) {
             Q_ASSERT(row < m_model->rowCount(m_rootIndex));
             const QModelIndex index = m_model->index(row, position.column, m_rootIndex);

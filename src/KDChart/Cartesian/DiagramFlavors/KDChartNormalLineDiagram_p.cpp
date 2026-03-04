@@ -8,8 +8,6 @@
 **
 ****************************************************************************/
 
-#include <limits>
-
 #include <QAbstractItemModel>
 
 #include "KDChartAbstractCartesianDiagram.h"
@@ -21,7 +19,6 @@
 #include "PaintingHelpers_p.h"
 
 using namespace KDChart;
-using namespace std;
 
 NormalLineDiagram::NormalLineDiagram(LineDiagram *d)
     : LineDiagramType(d)
@@ -58,6 +55,10 @@ void NormalLineDiagram::paintWithLines(PaintContext *ctx)
     if (columnCount == 0 || rowCount == 0)
         return; // maybe blank out the area?
 
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, columnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
+
     // Reverse order of data sets?
     bool rev = diagram()->reverseDatasetOrder();
     LabelPaintCache lpc;
@@ -78,7 +79,9 @@ void NormalLineDiagram::paintWithLines(PaintContext *ctx)
             const CartesianDiagramDataCompressor::CachePosition position(row, column);
             // get where to draw the line from:
             CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
+            const int valueIdx = m_animationCache.cacheIndex(row, column, columnCount);
             if (point.hidden) {
+                frameValues[valueIdx] = NaN;
                 continue;
             }
 
@@ -116,6 +119,14 @@ void NormalLineDiagram::paintWithLines(PaintContext *ctx)
             }
 
             if (!ISNAN(point.value)) {
+                point.value = m_animationCache.animatedValueForCell(row, column, columnCount, point.value, animationProgress);
+                frameValues[valueIdx] = point.value;
+                if (laCell.areaBoundingDataset() != -1) {
+                    areaBoundingValue = m_animationCache.animatedValueForCell(row, laCell.areaBoundingDataset(),
+                                                             columnCount, areaBoundingValue,
+                                                             animationProgress);
+                }
+
                 // area corners, a + b are the line ends:
                 const qreal offset = diagram()->centerDataPoints() ? 0.5 : 0;
                 const QPointF a(plane->translate(QPointF(lastPoint.key + offset, lastPoint.value)));
@@ -139,6 +150,8 @@ void NormalLineDiagram::paintWithLines(PaintContext *ctx)
                                                     areas, laCell.transparency());
                     }
                 }
+            } else {
+                frameValues[valueIdx] = NaN;
             }
 
             previousCellPosition = position;
@@ -162,6 +175,10 @@ void NormalLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
     if (columnCount == 0 || rowCount == 0)
         return; // maybe blank out the area?
 
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, columnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
+
     // Reverse order of data sets?
     bool rev = diagram()->reverseDatasetOrder();
     LabelPaintCache lpc;
@@ -184,7 +201,9 @@ void NormalLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
             const CartesianDiagramDataCompressor::CachePosition position(row, column);
             // get where to draw the line from:
             CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
+            const int valueIdx = m_animationCache.cacheIndex(row, column, columnCount);
             if (point.hidden) {
+                frameValues[valueIdx] = NaN;
                 continue;
             }
 
@@ -222,6 +241,14 @@ void NormalLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
             }
 
             if (!ISNAN(point.value)) {
+                point.value = m_animationCache.animatedValueForCell(row, column, columnCount, point.value, animationProgress);
+                frameValues[valueIdx] = point.value;
+                if (laCell.areaBoundingDataset() != -1) {
+                    areaBoundingValue = m_animationCache.animatedValueForCell(row, laCell.areaBoundingDataset(),
+                                                             columnCount, areaBoundingValue,
+                                                             animationProgress);
+                }
+
                 // area corners, a + b are the line ends:
                 const qreal offset = diagram()->centerDataPoints() ? 0.5 : 0;
                 const QPointF a(plane->translate(QPointF(lastPoint.key + offset, lastPoint.value)));
@@ -252,18 +279,24 @@ void NormalLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
                         // };
                         struct dataAtLambda
                         {
-                            dataAtLambda(int rowCount, int column, qreal offset, CartesianCoordinatePlane *plane, NormalLineDiagram *_this)
+                            dataAtLambda(int rowCount, int columnCount, int column, qreal offset,
+                                         qreal animationProgress,
+                                         CartesianCoordinatePlane *plane, NormalLineDiagram *_this)
                                 : rowCount(rowCount)
+                                , columnCount(columnCount)
                                 , column(column)
                                 , offset(offset)
+                                , animationProgress(animationProgress)
                                 , plane(plane)
                                 , _this(_this)
                             {
                             }
 
                             int rowCount;
+                            int columnCount;
                             int column;
                             qreal offset;
+                            qreal animationProgress;
                             CartesianCoordinatePlane *plane;
                             NormalLineDiagram *_this;
 
@@ -272,12 +305,17 @@ void NormalLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
                                 if (i < 0 || i >= rowCount) {
                                     return QPointF(NAN, NAN);
                                 } else {
-                                    const KDChart::CartesianDiagramDataCompressor::DataPoint data = _this->compressor().data(CartesianDiagramDataCompressor::CachePosition(i, column));
+                                    KDChart::CartesianDiagramDataCompressor::DataPoint data = _this->compressor().data(CartesianDiagramDataCompressor::CachePosition(i, column));
+                                    if (!ISNAN(data.value)) {
+                                        data.value = _this->m_animationCache.animatedValueForCell(i, column, columnCount,
+                                                                                 data.value, animationProgress);
+                                    }
                                     return QPointF(plane->translate(QPointF(data.key + offset, data.value)));
                                 }
                             }
                         };
-                        dataAtLambda dataAt(rowCount, column, offset, plane, this);
+                        dataAtLambda dataAt(rowCount, columnCount, column, offset,
+                                            animationProgress, plane, this);
 
                         path.moveTo(a);
 
@@ -290,6 +328,8 @@ void NormalLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
                                                     QList<QPainterPath>() << path, laCell.transparency()); // TODO: change to {path} in C++11
                     }
                 }
+            } else {
+                frameValues[valueIdx] = NaN;
             }
 
             previousCellPosition = position;

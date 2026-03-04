@@ -16,7 +16,6 @@
 #include "PaintingHelpers_p.h"
 
 using namespace KDChart;
-using namespace std;
 
 LineDiagram::Private::Private(const Private &rhs)
     : AbstractCartesianDiagram::Private(rhs)

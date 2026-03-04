@@ -12,6 +12,7 @@
 #define KDCHART_STOCK_DIAGRAM_P_H
 
 #include "KDChartAbstractCartesianDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
 #include "KDChartCartesianDiagramDataCompressor_p.h"
 #include "KDChartPaintContext.h"
 #include "KDChartStockDiagram.h"
@@ -62,6 +63,8 @@ public:
                          const CartesianDiagramDataCompressor::DataPoint &close,
                          const CartesianDiagramDataCompressor::DataPoint &median,
                          PaintContext *context);
+
+    AnimationValueCache m_animationCache;
 
 private:
     void drawLine(int dataset, int col, const QPointF &point1, const QPointF &p2, PaintContext *context);

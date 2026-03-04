@@ -121,6 +121,13 @@ void PieDiagram::resize(const QSizeF &)
 
 void PieDiagram::paint(PaintContext *ctx)
 {
+    const bool hasData = checkInvariants(true);
+    const int rowCount = hasData ? model()->rowCount(rootIndex()) : 0;
+    const int colCount = hasData ? columnCount() : 0;
+    AnimationFrame animationFrame(d->m_animationCache, ctx, rowCount, colCount, d->currentFrameValues);
+    d->currentAnimationProgress = animationFrame.progress();
+    d->currentAnimationReplayFromZero = ctx->isAnimationReplayFromZero();
+
     // Painting is a two stage process
     // In the first stage we figure out how much space is needed
     // for text labels.
@@ -133,33 +140,46 @@ void PieDiagram::paint(PaintContext *ctx)
 void PieDiagram::calcSliceAngles()
 {
     // determine slice positions and sizes
-    const qreal sum = valueTotals();
-    const qreal sectorsPerValue = 360.0 / sum;
     const PolarCoordinatePlane *plane = polarCoordinatePlane();
     qreal currentValue = plane ? plane->startPosition() : 0.0;
 
     const int colCount = columnCount();
     d->startAngles.resize(colCount);
     d->angleLens.resize(colCount);
+    QVector<qreal> animatedCellValues(colCount, 0.0);
+    qreal sum = 0.0;
 
     bool atLeastOneValue = false; // guard against completely empty tables
     for (int iColumn = 0; iColumn < colCount; ++iColumn) {
         bool isOk;
-        const qreal cellValue = qAbs(model()->data(model()->index(0, iColumn, rootIndex())) // checked
-                                         .toReal(&isOk));
+        qreal cellValue = qAbs(model()->data(model()->index(0, iColumn, rootIndex())) // checked
+                                   .toReal(&isOk));
         // toReal() returns 0.0 if there was no value or a non-numeric value
         atLeastOneValue = atLeastOneValue || isOk;
-
-        d->startAngles[iColumn] = currentValue;
-        d->angleLens[iColumn] = cellValue * sectorsPerValue;
-
-        currentValue = d->startAngles[iColumn] + d->angleLens[iColumn];
+        if (isOk) {
+            cellValue = d->m_animationCache.animatedValueForCell(0, iColumn, colCount, cellValue, d->currentAnimationProgress);
+            sum += cellValue;
+            animatedCellValues[iColumn] = cellValue;
+            d->m_animationCache.storeFrameValue(d->currentFrameValues, 0, iColumn, colCount, cellValue);
+        } else {
+            d->m_animationCache.storeFrameValue(d->currentFrameValues, 0, iColumn, colCount, NaN);
+        }
     }
 
-    // If there was no value at all, this is the sign for other code to bail out
-    if (!atLeastOneValue) {
+    if (!atLeastOneValue || qFuzzyIsNull(sum)) {
         d->startAngles.clear();
         d->angleLens.clear();
+        return;
+    }
+
+    const qreal sectorsPerValue = 360.0 / sum;
+    const qreal sweepProgress = d->currentAnimationReplayFromZero ? d->currentAnimationProgress : 1.0;
+
+    for (int iColumn = 0; iColumn < colCount; ++iColumn) {
+        d->startAngles[iColumn] = currentValue;
+        d->angleLens[iColumn] = animatedCellValues[iColumn] * sectorsPerValue * sweepProgress;
+
+        currentValue = d->startAngles[iColumn] + d->angleLens[iColumn];
     }
 }
 

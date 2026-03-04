@@ -24,8 +24,6 @@
 
 #include <KDABLibFakes>
 
-#include <limits>
-
 using namespace KDChart;
 
 #define d (d_func())
