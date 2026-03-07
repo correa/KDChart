@@ -64,7 +64,6 @@ void PolarGrid::drawGrid(PaintContext *context)
     if (dynamic_cast<PieDiagram *>(plane->diagrams().constFirst()))
         return;
 
-    context->painter()->setPen(PrintingParameters::scalePen(QColor(Qt::lightGray)));
     const qreal min = dgr->dataBoundaries().first.y();
     QPointF origin = plane->translate(QPointF(min, 0)) + context->rectangle().topLeft();
     // qDebug() << "origin" << origin;
@@ -72,6 +71,7 @@ void PolarGrid::drawGrid(PaintContext *context)
     const qreal r = qAbs(min) + dgr->dataBoundaries().second.y(); // use the full extents
 
     if (gridAttrsSagittal.isGridVisible()) {
+        context->painter()->setPen(PrintingParameters::scalePen(gridAttrsSagittal.gridPen()));
         const int numberOfSpokes = ( int )(360 / plane->angleUnit());
         for (int i = 0; i < numberOfSpokes; ++i) {
             context->painter()->drawLine(origin, plane->translate(QPointF(r - qAbs(min), i)) + context->rectangle().topLeft());
@@ -79,6 +79,7 @@ void PolarGrid::drawGrid(PaintContext *context)
     }
 
     if (gridAttrsCircular.isGridVisible()) {
+        context->painter()->setPen(PrintingParameters::scalePen(gridAttrsCircular.gridPen()));
         const qreal startPos = plane->startPosition();
         plane->setStartPosition(0.0);
         const int numberOfGridRings = ( int )dgr->numberOfGridRings();

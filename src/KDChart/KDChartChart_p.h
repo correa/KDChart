@@ -133,6 +133,7 @@ public:
     // here and call two static painting methods to draw the background and frame.
     KDChart::FrameAttributes frameAttributes;
     KDChart::BackgroundAttributes backgroundAttributes;
+    KDChart::Theme theme;
 
     // ### wrong names, "leading" means inter-line distance of text. spacing? margin?
     int globalLeadingLeft, globalLeadingRight, globalLeadingTop, globalLeadingBottom;
@@ -149,6 +150,9 @@ public:
     void updateDirtyLayouts();
     void reapplyInternalLayouts(); // TODO: see if this can be merged with updateDirtyLayouts()
     void paintAll(QPainter *painter);
+    void applyTheme();
+    void applyThemeToPlane(AbstractCoordinatePlane *plane);
+    void applyThemeToDiagram(AbstractDiagram *diagram);
 
     struct AxisInfo
     {

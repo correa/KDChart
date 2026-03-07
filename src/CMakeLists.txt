@@ -63,6 +63,7 @@ ecm_generate_headers(
     KDChartTextArea
     KDChartTextAttributes
     KDChartTextLabelCache
+    KDChartTheme
     KDChartThreeDLineAttributes
     KDChartValueTrackerAttributes
     KDChartWidget
@@ -260,6 +261,7 @@ install(
           KDChart/KDChartTextArea.h
           KDChart/KDChartTextAttributes.h
           KDChart/KDChartTextLabelCache.h
+          KDChart/KDChartTheme.h
           KDChart/KDChartThreeDLineAttributes.h
           KDChart/KDChartValueTrackerAttributes.h
           KDChart/KDChartWidget.h
@@ -352,6 +354,7 @@ set(SOURCES
     KDChart/KDChartRelativePosition.cpp
     KDChart/KDTextDocument.cpp
     KDChart/KDChartTextAttributes.cpp
+    KDChart/KDChartTheme.cpp
     KDChart/KDChartAbstractThreeDAttributes.cpp
     KDChart/KDChartThreeDLineAttributes.cpp
     KDChart/KDChartTextLabelCache.cpp

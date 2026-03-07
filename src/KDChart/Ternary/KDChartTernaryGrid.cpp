@@ -21,6 +21,7 @@
 #include "KDChartPaintContext.h"
 #include "KDChartPainterSaver_p.h"
 #include "KDChartPrintingParameters.h"
+#include "KDChartGridAttributes.h"
 #include "KDChartTernaryCoordinatePlane.h"
 #include "TernaryConstants.h"
 #include "TernaryPoint.h"
@@ -109,19 +110,36 @@ void TernaryGrid::drawGrid(PaintContext *context)
         }
     }
 
+    const GridAttributes gridAttrs = plane->globalGridAttributes();
+    QPen majorPen(gridAttrs.gridPen());
+    majorPen.setCapStyle(Qt::FlatCap);
+    QPen minorPen(gridAttrs.subGridPen());
+    minorPen.setCapStyle(Qt::FlatCap);
+    QPen finePen(minorPen);
+    finePen.setColor(minorPen.color().lighter(130));
+    finePen.setCapStyle(Qt::FlatCap);
+    QPen outlinePen(gridAttrs.zeroLinePen());
+    if (outlinePen.style() == Qt::NoPen) {
+        outlinePen = majorPen;
+    }
+    outlinePen.setCapStyle(Qt::FlatCap);
+    if (outlinePen.widthF() <= 0.0) {
+        outlinePen.setWidth(1);
+    }
+
     // now draw the lines:
-    painter.setPen(PrintingParameters::scalePen(QPen(QColor("lightgray"), 1)));
-    painter.setBrush(QColor("lightgray"));
+    painter.setPen(PrintingParameters::scalePen(finePen));
+    painter.setBrush(finePen.color());
     painter.drawLines(lines[2]);
-    painter.setPen(PrintingParameters::scalePen(QPen(QColor("gray"), 1)));
-    painter.setBrush(QColor("gray"));
+    painter.setPen(PrintingParameters::scalePen(minorPen));
+    painter.setBrush(minorPen.color());
     painter.drawLines(lines[1]);
-    painter.setPen(PrintingParameters::scalePen(QPen(QColor("darkslategray"), 1)));
-    painter.setBrush(QColor("darkslategray"));
+    painter.setPen(PrintingParameters::scalePen(majorPen));
+    painter.setBrush(majorPen.color());
     painter.drawLines(lines[0]);
 
     // now draw the triangle (this could be part of the axis, in fact):
-    painter.setPen(PrintingParameters::scalePen(QPen(Qt::black, 1)));
+    painter.setPen(PrintingParameters::scalePen(outlinePen));
     // make sure this does not fill, otherwise it wipes the contents
     // of the triangle (doh!):
     painter.setBrush(Qt::NoBrush);
@@ -132,8 +150,8 @@ void TernaryGrid::drawGrid(PaintContext *context)
     painter.drawPolygon(points);
 
     // now draw the ticks:
-    painter.setPen(PrintingParameters::scalePen(QPen(Qt::black)));
-    painter.setBrush(Qt::black);
+    painter.setPen(PrintingParameters::scalePen(outlinePen));
+    painter.setBrush(outlinePen.color());
 
     QVector<QLineF> ticks;
     // prepare list of percentages, then calculate lines:

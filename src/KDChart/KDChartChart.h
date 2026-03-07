@@ -14,6 +14,7 @@
 #include <QWidget>
 
 #include "KDChartGlobal.h"
+#include "KDChartTheme.h"
 #include "kdchart_export.h"
 
 /*
@@ -54,6 +55,7 @@ namespace KDChart {
 
 class BackgroundAttributes;
 class FrameAttributes;
+class Theme;
 class AbstractDiagram;
 class AbstractCoordinatePlane;
 class HeaderFooter;
@@ -89,6 +91,7 @@ class KDCHART_EXPORT Chart : public QWidget
     Q_PROPERTY(int globalLeadingLeft READ globalLeadingLeft WRITE setGlobalLeadingLeft NOTIFY globalLeadingChanged)
     Q_PROPERTY(int globalLeadingRight READ globalLeadingRight WRITE setGlobalLeadingRight NOTIFY globalLeadingChanged)
     Q_PROPERTY(bool useNewLayoutSystem READ useNewLayoutSystem WRITE setUseNewLayoutSystem NOTIFY globalLeadingChanged)
+    Q_PROPERTY(KDChart::Theme theme READ theme WRITE setTheme NOTIFY propertiesChanged)
 
     KDCHART_DECLARE_PRIVATE_BASE_POLYMORPHIC_QWIDGET(Chart)
 
@@ -106,6 +109,18 @@ public:
      */
     bool useNewLayoutSystem() const;
     void setUseNewLayoutSystem(bool value);
+
+    /**
+     * Applies a chart theme with presets inspired by Qt Graphs QGraphsTheme.
+     *
+     * Use KDChart::Theme::Legacy to preserve the classic KDChart look.
+     */
+    void setTheme(const Theme &theme);
+
+    /**
+     * Returns the currently configured chart theme.
+     */
+    Theme theme() const;
 
     /**
           \brief Specify the frame attributes to be used, by default is it a thin black line.
