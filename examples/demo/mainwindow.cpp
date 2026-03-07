@@ -31,7 +31,10 @@
 
 #include <TableModel.h>
 
+#include <QComboBox>
 #include <QDockWidget>
+#include <QFormLayout>
+#include <QWidget>
 
 #include "axissettings.h"
 #include "datasetsettings.h"
@@ -40,6 +43,39 @@
 #include "diagramtypedialog.h"
 
 using namespace KDChart;
+
+namespace {
+static Theme highContrastTheme()
+{
+    Theme theme;
+    theme.setTheme(Theme::UserDefined);
+    theme.setColorScheme(Theme::Light);
+    theme.setBackgroundVisible(true);
+    theme.setBackgroundColor(Qt::white);
+    theme.setPlotAreaBackgroundVisible(true);
+    theme.setPlotAreaBackgroundColor(Qt::white);
+    theme.setAxisXMainColor(Qt::black);
+    theme.setAxisYMainColor(Qt::black);
+    theme.setAxisXMainWidth(1.8);
+    theme.setAxisYMainWidth(1.8);
+    theme.setAxisXLabelTextColor(Qt::black);
+    theme.setAxisYLabelTextColor(Qt::black);
+    theme.setGridMainColor(QColor(0x40, 0x40, 0x40));
+    theme.setGridSubColor(QColor(0x80, 0x80, 0x80));
+    theme.setGridMainWidth(1.2);
+    theme.setGridSubWidth(1.0);
+    theme.setSeriesColors(QList<QColor>()
+                          << QColor(0x00, 0x5f, 0xcc) << QColor(0xd7, 0x26, 0x3d)
+                          << QColor(0x2b, 0x93, 0x48) << QColor(0xf1, 0x8f, 0x01)
+                          << QColor(0x6f, 0x2d, 0xbd));
+    return theme;
+}
+
+static void addThemeOption(QComboBox *combo, const QString &label, const Theme &theme)
+{
+    combo->addItem(label, QVariant::fromValue(theme));
+}
+}
 
 class MainWindow::Private : public QObject
 {
@@ -127,6 +163,38 @@ MainWindow::Private::Private(MainWindow *q)
     dataValueSettingsDock->setFloating(false);
     q->addDockWidget(Qt::RightDockWidgetArea, dataValueSettingsDock);
     connect(diagramTypeSettings, &DiagramTypeDialog::diagramTypeChanged, dataValueSettings, &DataValueSettings::refresh);
+
+    auto *themeWidget = new QWidget(qq);
+    auto *themeLayout = new QFormLayout(themeWidget);
+    auto *themeSelector = new QComboBox(themeWidget);
+    themeLayout->addRow(tr("Current theme"), themeSelector);
+
+    addThemeOption(themeSelector, tr("Legacy (KDChart)"), Theme::fromPreset(Theme::Legacy));
+    addThemeOption(themeSelector, tr("Visual Light"), Theme::fromPreset(Theme::BlueSeries, Theme::Light));
+    addThemeOption(themeSelector, tr("Visual Dark"), Theme::fromPreset(Theme::BlueSeries, Theme::Dark));
+    addThemeOption(themeSelector, tr("Visual High Contrast"), highContrastTheme());
+    themeSelector->insertSeparator(themeSelector->count());
+    addThemeOption(themeSelector, tr("Preset: Qt Green"), Theme::fromPreset(Theme::QtGreen));
+    addThemeOption(themeSelector, tr("Preset: Qt Green Neon"), Theme::fromPreset(Theme::QtGreenNeon));
+    addThemeOption(themeSelector, tr("Preset: Mix Series"), Theme::fromPreset(Theme::MixSeries));
+    addThemeOption(themeSelector, tr("Preset: Orange Series"), Theme::fromPreset(Theme::OrangeSeries));
+    addThemeOption(themeSelector, tr("Preset: Yellow Series"), Theme::fromPreset(Theme::YellowSeries));
+    addThemeOption(themeSelector, tr("Preset: Blue Series"), Theme::fromPreset(Theme::BlueSeries));
+    addThemeOption(themeSelector, tr("Preset: Purple Series"), Theme::fromPreset(Theme::PurpleSeries));
+    addThemeOption(themeSelector, tr("Preset: Grey Series"), Theme::fromPreset(Theme::GreySeries));
+
+    connect(themeSelector, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this, themeSelector](int index) {
+        const QVariant data = themeSelector->itemData(index);
+        if (!data.isValid() || !data.canConvert<Theme>()) {
+            return;
+        }
+        m_chartWin->setTheme(qvariant_cast<Theme>(data));
+    });
+
+    auto *themeDock = new QDockWidget(tr("Theme"), qq);
+    themeDock->setWidget(themeWidget);
+    themeDock->setFloating(false);
+    q->addDockWidget(Qt::RightDockWidgetArea, themeDock);
 }
 
 int MainWindow::Private::datasetCount() const

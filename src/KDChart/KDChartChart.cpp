@@ -11,7 +11,6 @@
 #include "KDChartChart.h"
 #include "KDChartChart_p.h"
 
-#include <QApplication>
 #include <QEvent>
 #include <QGridLayout>
 #include <QHash>
@@ -25,13 +24,21 @@
 #include <QtDebug>
 
 #include "KDChartAbstractCartesianDiagram.h"
+#include "KDChartAbstractAxis.h"
+#include "KDChartCartesianAxis.h"
 #include "KDChartCartesianCoordinatePlane.h"
 #include "KDChartEnums.h"
+#include "KDChartGridAttributes.h"
 #include "KDChartHeaderFooter.h"
 #include "KDChartLayoutItems.h"
 #include "KDChartLegend.h"
+#include "KDChartPalette.h"
 #include "KDChartPainterSaver_p.h"
+#include "KDChartPolarCoordinatePlane.h"
 #include "KDChartPrintingParameters.h"
+#include "KDChartRadarCoordinatePlane.h"
+#include "KDChartRulerAttributes.h"
+#include "KDChartTernaryCoordinatePlane.h"
 #include <KDChartMarkerAttributes.h>
 #include <KDChartTextAttributes.h>
 
@@ -154,6 +161,66 @@ static void getRowAndColumnForPosition(KDChartEnums::PositionValue pos, int *row
         *column = -1;
         break;
     }
+}
+
+namespace {
+static QPen themedPen(const QColor &color, qreal width = 1.0, Qt::PenStyle style = Qt::SolidLine)
+{
+    QPen pen(color);
+    pen.setWidthF(width);
+    pen.setStyle(style);
+    pen.setCapStyle(Qt::FlatCap);
+    return pen;
+}
+
+static KDChart::Theme defaultChartTheme()
+{
+    return KDChart::Theme::fromPreset(KDChart::Theme::Legacy);
+}
+
+static bool isLegacyTheme(const KDChart::Theme &theme)
+{
+    return theme.theme() == KDChart::Theme::Legacy;
+}
+
+struct AxisVisualStyle
+{
+    QPen mainPen;
+    QPen subPen;
+    QPen labelPen;
+    QFont labelFont;
+};
+
+static AxisVisualStyle axisStyleFor(const KDChart::Theme &theme, const KDChart::CartesianAxis *axis)
+{
+    AxisVisualStyle axisStyle;
+    if (!axis) {
+        axisStyle.mainPen = themedPen(theme.axisXMainColor(), qMax<qreal>(1.0, theme.axisXMainWidth()));
+        axisStyle.subPen = themedPen(theme.axisXSubColor(), qMax<qreal>(1.0, theme.axisXSubWidth()));
+        axisStyle.labelPen = themedPen(theme.axisXLabelTextColor(), 1.0);
+        axisStyle.labelFont = theme.axisXLabelFont();
+        return axisStyle;
+    }
+
+    switch (axis->position()) {
+    case KDChart::CartesianAxis::Left:
+    case KDChart::CartesianAxis::Right:
+        axisStyle.mainPen = themedPen(theme.axisYMainColor(), qMax<qreal>(1.0, theme.axisYMainWidth()));
+        axisStyle.subPen = themedPen(theme.axisYSubColor(), qMax<qreal>(1.0, theme.axisYSubWidth()));
+        axisStyle.labelPen = themedPen(theme.axisYLabelTextColor(), 1.0);
+        axisStyle.labelFont = theme.axisYLabelFont();
+        break;
+    case KDChart::CartesianAxis::Top:
+    case KDChart::CartesianAxis::Bottom:
+    default:
+        axisStyle.mainPen = themedPen(theme.axisXMainColor(), qMax<qreal>(1.0, theme.axisXMainWidth()));
+        axisStyle.subPen = themedPen(theme.axisXSubColor(), qMax<qreal>(1.0, theme.axisXSubWidth()));
+        axisStyle.labelPen = themedPen(theme.axisXLabelTextColor(), 1.0);
+        axisStyle.labelFont = theme.axisXLabelFont();
+        break;
+    }
+    return axisStyle;
+}
 }
 
 using namespace KDChart;
@@ -293,6 +360,7 @@ Chart::Private::Private(Chart *chart_)
     , bottomOuterSpacer(nullptr)
     , isFloatingLegendsLayoutDirty(true)
     , isPlanesLayoutDirty(true)
+    , theme(defaultChartTheme())
     , globalLeadingLeft(0)
     , globalLeadingRight(0)
     , globalLeadingTop(0)
@@ -309,6 +377,233 @@ Chart::Private::Private(Chart *chart_)
 
 Chart::Private::~Private()
 {
+}
+
+void Chart::Private::applyThemeToDiagram(AbstractDiagram *diagram)
+{
+    if (!diagram) {
+        return;
+    }
+
+    if (isLegacyTheme(theme)) {
+        // Keep legacy restoration local to Chart: repaint datasets with classic palette.
+        const Palette defaultPalette = Palette::defaultPalette();
+        const int datasetCount = diagram->datasetLabels().size();
+        for (int dataset = 0; dataset < datasetCount; ++dataset) {
+            const QBrush brush = defaultPalette.getBrush(dataset);
+            QPen pen(brush.color());
+            pen.setCapStyle(Qt::FlatCap);
+            diagram->setBrush(dataset, brush);
+            diagram->setPen(dataset, pen);
+        }
+        diagram->useDefaultColors();
+
+        auto *cartesianDiagram = qobject_cast<AbstractCartesianDiagram *>(diagram);
+        if (!cartesianDiagram) {
+            return;
+        }
+
+        const CartesianAxisList axes = cartesianDiagram->axes();
+        for (CartesianAxis *axis : axes) {
+            if (!axis) {
+                continue;
+            }
+            axis->setTextAttributes(TextAttributes());
+            axis->resetTitleTextAttributes();
+            axis->setRulerAttributes(RulerAttributes());
+        }
+        return;
+    }
+
+    const KDChart::Theme &activeTheme = theme;
+    const QList<QColor> seriesColors = activeTheme.seriesColors();
+    const QList<QColor> borderColors = activeTheme.borderColors();
+    const QList<QLinearGradient> seriesGradients = activeTheme.seriesGradients();
+    const int datasetCount = diagram->datasetLabels().size();
+    if (seriesColors.isEmpty()) {
+        diagram->useDefaultColors();
+    } else {
+        for (int i = 0; i < datasetCount; ++i) {
+            const QColor color = seriesColors.at(i % seriesColors.size());
+            QColor borderColor = color.darker(130);
+            if (!borderColors.isEmpty()) {
+                borderColor = borderColors.at(i % borderColors.size());
+            }
+
+            QBrush brush(color);
+            if (activeTheme.colorStyle() != Theme::Uniform && !seriesGradients.isEmpty()) {
+                brush = QBrush(seriesGradients.at(i % seriesGradients.size()));
+            }
+
+            QPen pen(borderColor);
+            pen.setWidthF(qMax<qreal>(0.0, activeTheme.borderWidth()));
+            pen.setCapStyle(Qt::FlatCap);
+            diagram->setBrush(i, brush);
+            diagram->setPen(i, pen);
+        }
+    }
+
+    auto *cartesianDiagram = qobject_cast<AbstractCartesianDiagram *>(diagram);
+    if (!cartesianDiagram) {
+        return;
+    }
+
+    const CartesianAxisList axes = cartesianDiagram->axes();
+    for (CartesianAxis *axis : axes) {
+        if (!axis) {
+            continue;
+        }
+        const AxisVisualStyle axisStyle = axisStyleFor(activeTheme, axis);
+
+        TextAttributes textAttrs = axis->textAttributes();
+        textAttrs.setPen(axisStyle.labelPen);
+        textAttrs.setFont(axisStyle.labelFont);
+        textAttrs.setVisible(activeTheme.labelsVisible());
+        axis->setTextAttributes(textAttrs);
+
+        TextAttributes titleAttrs = axis->titleTextAttributes();
+        titleAttrs.setPen(axisStyle.labelPen);
+        titleAttrs.setFont(axisStyle.labelFont);
+        titleAttrs.setVisible(activeTheme.labelsVisible());
+        axis->setTitleTextAttributes(titleAttrs);
+
+        RulerAttributes rulerAttrs = axis->rulerAttributes();
+        rulerAttrs.setTickMarkPen(axisStyle.mainPen);
+        rulerAttrs.setMajorTickMarkPen(axisStyle.mainPen);
+        rulerAttrs.setMinorTickMarkPen(axisStyle.subPen);
+        rulerAttrs.setShowRulerLine(true);
+        axis->setRulerAttributes(rulerAttrs);
+    }
+}
+
+void Chart::Private::applyThemeToPlane(AbstractCoordinatePlane *plane)
+{
+    if (!plane) {
+        return;
+    }
+
+    if (isLegacyTheme(theme)) {
+        BackgroundAttributes planeBg = plane->backgroundAttributes();
+        planeBg.setVisible(false);
+        planeBg.setBrush(QBrush(Qt::NoBrush));
+        plane->setBackgroundAttributes(planeBg);
+
+        if (auto *cartesianPlane = qobject_cast<CartesianCoordinatePlane *>(plane)) {
+            cartesianPlane->resetGridAttributes(Qt::Horizontal);
+            cartesianPlane->resetGridAttributes(Qt::Vertical);
+        } else if (auto *polarPlane = qobject_cast<PolarCoordinatePlane *>(plane)) {
+            polarPlane->resetGridAttributes(true);
+            polarPlane->resetGridAttributes(false);
+        } else if (auto *ternaryPlane = qobject_cast<TernaryCoordinatePlane *>(plane)) {
+            ternaryPlane->setGlobalGridAttributes(GridAttributes());
+        }
+
+        if (auto *radarPlane = qobject_cast<RadarCoordinatePlane *>(plane)) {
+            radarPlane->setTextAttributes(TextAttributes());
+        }
+
+        const AbstractDiagramList diagrams = plane->diagrams();
+        for (AbstractDiagram *diagram : diagrams) {
+            applyThemeToDiagram(diagram);
+        }
+        return;
+    }
+
+    const KDChart::Theme &activeTheme = theme;
+    const QPen gridPen = themedPen(activeTheme.gridMainColor(), qMax<qreal>(1.0, activeTheme.gridMainWidth()));
+    const QPen subGridPen = themedPen(activeTheme.gridSubColor(), qMax<qreal>(1.0, activeTheme.gridSubWidth()), Qt::DashLine);
+    const QPen zeroLinePen = themedPen(activeTheme.gridMainColor().darker(115), qMax<qreal>(1.0, activeTheme.gridMainWidth() + 0.2));
+
+    BackgroundAttributes planeBg = plane->backgroundAttributes();
+    planeBg.setVisible(activeTheme.isPlotAreaBackgroundVisible());
+    planeBg.setBrush(QBrush(activeTheme.plotAreaBackgroundColor()));
+    plane->setBackgroundAttributes(planeBg);
+
+    if (auto *cartesianPlane = qobject_cast<CartesianCoordinatePlane *>(plane)) {
+        for (int i = 0; i < 2; ++i) {
+            const Qt::Orientation orientation = i == 0 ? Qt::Horizontal : Qt::Vertical;
+            GridAttributes gridAttrs = cartesianPlane->gridAttributes(orientation);
+            gridAttrs.setGridVisible(activeTheme.isGridVisible());
+            gridAttrs.setSubGridVisible(activeTheme.isGridVisible());
+            gridAttrs.setGridPen(gridPen);
+            gridAttrs.setSubGridPen(subGridPen);
+            gridAttrs.setZeroLinePen(zeroLinePen);
+            cartesianPlane->setGridAttributes(orientation, gridAttrs);
+        }
+    } else if (auto *polarPlane = qobject_cast<PolarCoordinatePlane *>(plane)) {
+        for (int i = 0; i < 2; ++i) {
+            const bool circular = (i == 0);
+            GridAttributes gridAttrs = polarPlane->gridAttributes(circular);
+            gridAttrs.setGridVisible(activeTheme.isGridVisible());
+            gridAttrs.setSubGridVisible(activeTheme.isGridVisible());
+            gridAttrs.setGridPen(gridPen);
+            gridAttrs.setSubGridPen(subGridPen);
+            gridAttrs.setZeroLinePen(zeroLinePen);
+            polarPlane->setGridAttributes(circular, gridAttrs);
+        }
+    } else if (auto *ternaryPlane = qobject_cast<TernaryCoordinatePlane *>(plane)) {
+        GridAttributes gridAttrs = ternaryPlane->globalGridAttributes();
+        gridAttrs.setGridVisible(activeTheme.isGridVisible());
+        gridAttrs.setSubGridVisible(activeTheme.isGridVisible());
+        gridAttrs.setGridPen(gridPen);
+        gridAttrs.setSubGridPen(subGridPen);
+        gridAttrs.setZeroLinePen(zeroLinePen);
+        ternaryPlane->setGlobalGridAttributes(gridAttrs);
+    }
+
+    if (auto *radarPlane = qobject_cast<RadarCoordinatePlane *>(plane)) {
+        TextAttributes textAttrs = radarPlane->textAttributes();
+        textAttrs.setPen(themedPen(activeTheme.gridLabelTextColor(), 1.0));
+        textAttrs.setFont(activeTheme.axisXLabelFont());
+        textAttrs.setVisible(activeTheme.labelsVisible());
+        radarPlane->setTextAttributes(textAttrs);
+    }
+
+    const AbstractDiagramList diagrams = plane->diagrams();
+    for (AbstractDiagram *diagram : diagrams) {
+        applyThemeToDiagram(diagram);
+    }
+}
+
+void Chart::Private::applyTheme()
+{
+    if (isLegacyTheme(theme)) {
+        // Restore constructor defaults when returning to legacy mode.
+        FrameAttributes frameAttrs;
+        frameAttrs.setPen(QPen(Qt::black));
+        frameAttrs.setPadding(1);
+        chart->setFrameAttributes(frameAttrs);
+
+        BackgroundAttributes bgAttrs;
+        chart->setBackgroundAttributes(bgAttrs);
+
+        for (AbstractCoordinatePlane *plane : std::as_const(coordinatePlanes)) {
+            applyThemeToPlane(plane);
+        }
+        chart->update();
+        return;
+    }
+
+    const KDChart::Theme &activeTheme = theme;
+
+    FrameAttributes frameAttrs = chart->frameAttributes();
+    frameAttrs.setVisible(true);
+    frameAttrs.setPen(themedPen(activeTheme.axisXMainColor(), qMax<qreal>(1.0, activeTheme.axisXMainWidth())));
+    if (frameAttrs.padding() < 1) {
+        frameAttrs.setPadding(1);
+    }
+    chart->setFrameAttributes(frameAttrs);
+
+    BackgroundAttributes bgAttrs = chart->backgroundAttributes();
+    bgAttrs.setVisible(activeTheme.isBackgroundVisible());
+    bgAttrs.setBrush(QBrush(activeTheme.backgroundColor()));
+    chart->setBackgroundAttributes(bgAttrs);
+
+    for (AbstractCoordinatePlane *plane : std::as_const(coordinatePlanes)) {
+        applyThemeToPlane(plane);
+    }
+
+    chart->update();
 }
 
 enum VisitorState
@@ -1218,6 +1513,9 @@ void Chart::insertCoordinatePlane(int index, AbstractCoordinatePlane *plane)
     connect(plane, &AbstractCoordinatePlane::propertiesChanged, this, &Chart::propertiesChanged);
     d->coordinatePlanes.insert(index, plane);
     plane->setParent(this);
+    if (!isLegacyTheme(d->theme)) {
+        d->applyThemeToPlane(plane);
+    }
     d->slotLayoutPlanes();
 }
 
@@ -1803,6 +2101,21 @@ bool Chart::event(QEvent *event)
         }
     }
     return QWidget::event(event);
+}
+
+void Chart::setTheme(const Theme &theme)
+{
+    if (d->theme == theme) {
+        return;
+    }
+    d->theme = theme;
+    d->applyTheme();
+    Q_EMIT propertiesChanged();
+}
+
+Theme Chart::theme() const
+{
+    return d->theme;
 }
 
 bool Chart::useNewLayoutSystem() const

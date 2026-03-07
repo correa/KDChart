@@ -105,7 +105,6 @@ void RadarGrid::drawGrid(PaintContext *context)
     if (dynamic_cast<PieDiagram *>(plane->diagrams().first()))
         return;
 
-    context->painter()->setPen(PrintingParameters::scalePen(QColor(Qt::lightGray)));
     const qreal min = dgr->dataBoundaries().first.y();
     QPointF origin = plane->translate(QPointF(min, 0)) + context->rectangle().topLeft();
     // qDebug() << "origin" << origin;
@@ -159,15 +158,18 @@ void RadarGrid::drawGrid(PaintContext *context)
                 context->painter()->drawText(currentLine.pointAt(1) + QPointF(qAbs(min) + aWidth, labelHeight / 2.0 + qAbs(min)), data);
         }
     }
-    context->painter()->setPen(PrintingParameters::scalePen(QColor(Qt::lightGray)));
     if (plane->globalGridAttributes().isGridVisible()) {
+        const QPen circularPen = PrintingParameters::scalePen(gridAttrsCircular.gridPen());
+        const QPen sagittalPen = PrintingParameters::scalePen(gridAttrsSagittal.gridPen());
         for (int j = 1; j < dgr->numberOfGridRings() + 1; ++j) {
             QPointF oldPoint(scaleToRealPosition(QPointF(j * step - qAbs(min), numberOfSpokes - 1), context->rectangle(), destRect, *plane));
             for (int i = 0; i < numberOfSpokes; ++i) {
                 const QPointF newPoint = scaleToRealPosition(QPointF(j * step - qAbs(min), i), context->rectangle(), destRect, *plane);
+                context->painter()->setPen(circularPen);
                 context->painter()->drawLine(oldPoint, newPoint);
                 oldPoint = newPoint;
 
+                context->painter()->setPen(sagittalPen);
                 context->painter()->drawLine(origin, newPoint);
             }
         }
@@ -200,6 +202,5 @@ void RadarGrid::drawGrid(PaintContext *context)
         }
     }
     plane->setTextAttributes(ta);
-    context->painter()->setPen(PrintingParameters::scalePen(QColor(Qt::lightGray)));
     context->painter()->setBrush(backupBrush);
 }
