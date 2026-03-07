@@ -21,6 +21,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QToolTip>
+#include <QVariantAnimation>
 #include <QtDebug>
 
 #include "KDChartAbstractCartesianDiagram.h"
@@ -361,6 +362,14 @@ Chart::Private::Private(Chart *chart_)
     , isFloatingLegendsLayoutDirty(true)
     , isPlanesLayoutDirty(true)
     , theme(defaultChartTheme())
+    , animationOptions(Chart::NoAnimation)
+    , animationDuration(1000)
+    , animationEasingCurve(QEasingCurve::OutCubic)
+    , animationDriver(nullptr)
+    , animationActive(false)
+    , animationProgress(1.0)
+    , animationReplayFromZeroPending(false)
+    , animationReplayFromZeroActive(false)
     , globalLeadingLeft(0)
     , globalLeadingRight(0)
     , globalLeadingTop(0)
@@ -603,6 +612,55 @@ void Chart::Private::applyTheme()
         applyThemeToPlane(plane);
     }
 
+    chart->update();
+}
+
+void Chart::Private::slotPlaneNeedUpdate()
+{
+    // Keep old behavior by default. Animation only kicks in when explicitly enabled.
+    if (animationOptions == Chart::NoAnimation || animationDuration <= 0) {
+        animationActive = false;
+        animationProgress = 1.0;
+        animationReplayFromZeroActive = false;
+        animationReplayFromZeroPending = false;
+        chart->update();
+        return;
+    }
+
+    if (!animationDriver) {
+        animationDriver = new QVariantAnimation(this);
+        connect(animationDriver, SIGNAL(valueChanged(const QVariant &)),
+                this, SLOT(slotAnimationValueChanged(const QVariant &)));
+        connect(animationDriver, SIGNAL(finished()),
+                this, SLOT(slotAnimationFinished()));
+    }
+
+    animationDriver->stop();
+    animationDriver->setStartValue(0.0);
+    animationDriver->setEndValue(1.0);
+    animationDriver->setDuration(animationDuration);
+    animationDriver->setEasingCurve(animationEasingCurve);
+
+    animationReplayFromZeroActive = animationReplayFromZeroPending;
+    animationReplayFromZeroPending = false;
+    animationActive = true;
+    animationProgress = 0.0;
+    animationDriver->start();
+}
+
+void Chart::Private::slotAnimationValueChanged(const QVariant &value)
+{
+    bool ok = false;
+    const qreal progress = value.toReal(&ok);
+    animationProgress = ok ? qBound<qreal>(0.0, progress, 1.0) : 1.0;
+    chart->update();
+}
+
+void Chart::Private::slotAnimationFinished()
+{
+    animationActive = false;
+    animationProgress = 1.0;
+    animationReplayFromZeroActive = false;
     chart->update();
 }
 
@@ -1507,7 +1565,7 @@ void Chart::insertCoordinatePlane(int index, AbstractCoordinatePlane *plane)
 
     connect(plane, &AbstractCoordinatePlane::destroyedCoordinatePlane,
             d, &Private::slotUnregisterDestroyedPlane);
-    connect(plane, &AbstractCoordinatePlane::needUpdate, this, QOverload<>::of(&Chart::update));
+    connect(plane, &AbstractCoordinatePlane::needUpdate, d, &Private::slotPlaneNeedUpdate);
     connect(plane, &AbstractCoordinatePlane::needRelayout, d, &Private::slotResizePlanes);
     connect(plane, &AbstractCoordinatePlane::needLayoutPlanes, d, &Private::slotLayoutPlanes);
     connect(plane, &AbstractCoordinatePlane::propertiesChanged, this, &Chart::propertiesChanged);
@@ -2128,4 +2186,70 @@ void Chart::setUseNewLayoutSystem(bool value)
         d_func()->useNewLayoutSystem = value;
         Q_EMIT globalLeadingChanged();
     }
+}
+
+void Chart::setAnimationOptions(AnimationOptions options)
+{
+    if (d->animationOptions == options) {
+        return;
+    }
+    d->animationOptions = options;
+    Q_EMIT propertiesChanged();
+}
+
+Chart::AnimationOptions Chart::animationOptions() const
+{
+    return d->animationOptions;
+}
+
+void Chart::setAnimationDuration(int msecs)
+{
+    if (msecs < 0) {
+        msecs = 0;
+    }
+    if (d->animationDuration == msecs) {
+        return;
+    }
+    d->animationDuration = msecs;
+    Q_EMIT propertiesChanged();
+}
+
+int Chart::animationDuration() const
+{
+    return d->animationDuration;
+}
+
+void Chart::setAnimationEasingCurve(const QEasingCurve &curve)
+{
+    if (d->animationEasingCurve == curve) {
+        return;
+    }
+    d->animationEasingCurve = curve;
+    Q_EMIT propertiesChanged();
+}
+
+QEasingCurve Chart::animationEasingCurve() const
+{
+    return d->animationEasingCurve;
+}
+
+bool Chart::isAnimationActive() const
+{
+    return d->animationActive;
+}
+
+qreal Chart::animationProgress() const
+{
+    return d->animationProgress;
+}
+
+void Chart::replayAnimation(bool fromZero)
+{
+    d->animationReplayFromZeroPending = fromZero;
+    d->slotPlaneNeedUpdate();
+}
+
+bool Chart::isAnimationReplayFromZero() const
+{
+    return d->animationReplayFromZeroActive;
 }

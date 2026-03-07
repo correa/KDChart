@@ -22,6 +22,9 @@
 // We mean it.
 //
 #include "KDChartPlotter_p.h"
+#include "KDChartAnimationValueCache_p.h"
+#include <QModelIndex>
+#include <QVector>
 
 namespace KDChart {
 
@@ -35,6 +38,9 @@ public:
     Plotter::PlotType type() const override;
     const QPair<QPointF, QPointF> calculateDataBoundaries() const override;
     void paint(PaintContext *ctx) override;
+
+private:
+    AnimationValueCache m_animationCache;
 };
 }
 

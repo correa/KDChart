@@ -13,6 +13,7 @@
 
 #include <QPainter>
 #include <QRectF>
+#include <QtGlobal>
 
 #include <KDABLibFakes>
 
@@ -26,6 +27,9 @@ public:
     QPainter *painter = nullptr;
     QRectF rect;
     AbstractCoordinatePlane *plane = nullptr;
+    bool animationActive = false;
+    qreal animationProgress = 1.0;
+    bool animationReplayFromZero = false;
 
     Private()
     {
@@ -70,4 +74,34 @@ AbstractCoordinatePlane *PaintContext::coordinatePlane() const
 void PaintContext::setCoordinatePlane(AbstractCoordinatePlane *plane)
 {
     d->plane = plane;
+}
+
+bool PaintContext::isAnimationActive() const
+{
+    return d->animationActive;
+}
+
+void PaintContext::setAnimationActive(bool active)
+{
+    d->animationActive = active;
+}
+
+qreal PaintContext::animationProgress() const
+{
+    return d->animationProgress;
+}
+
+void PaintContext::setAnimationProgress(qreal progress)
+{
+    d->animationProgress = qBound<qreal>(0.0, progress, 1.0);
+}
+
+bool PaintContext::isAnimationReplayFromZero() const
+{
+    return d->animationReplayFromZero;
+}
+
+void PaintContext::setAnimationReplayFromZero(bool replayFromZero)
+{
+    d->animationReplayFromZero = replayFromZero;
 }

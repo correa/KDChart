@@ -18,7 +18,6 @@
 #include "KDChartTextAttributes.h"
 
 using namespace KDChart;
-using namespace std;
 
 NormalBarDiagram::NormalBarDiagram(BarDiagram *d)
     : BarDiagramType(d)
@@ -143,6 +142,9 @@ void NormalBarDiagram::paint(PaintContext *ctx)
                                barWidth, spaceBetweenBars, spaceBetweenGroups);
 
     LabelPaintCache lpc;
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, colCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
     for (int row = 0; row < rowCount; ++row) {
         qreal offset = -groupWidth / 2 + spaceBetweenGroups / 2;
@@ -164,8 +166,11 @@ void NormalBarDiagram::paint(PaintContext *ctx)
             const CartesianDiagramDataCompressor::CachePosition position(row, column);
             const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
             const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
-            const qreal value = point.value; // attributesModel()->data( sourceIndex ).toReal();
+            const int valueIdx = m_animationCache.cacheIndex(row, column, colCount);
+            qreal value = point.value; // attributesModel()->data( sourceIndex ).toReal();
             if (!point.hidden && !ISNAN(value)) {
+                value = m_animationCache.animatedValueForCell(row, column, colCount, value, animationProgress);
+                frameValues[valueIdx] = value;
                 QPointF topPoint = ctx->coordinatePlane()->translate(QPointF(point.key + 0.5, value));
                 QPointF bottomPoint = ctx->coordinatePlane()->translate(QPointF(point.key, 0));
 
@@ -178,8 +183,10 @@ void NormalBarDiagram::paint(PaintContext *ctx)
                 topPoint.setX(topPoint.x() + offset);
                 const QRectF rect(topPoint, QSizeF(barWidth, barHeight));
                 m_private->addLabel(&lpc, sourceIndex, nullptr, PositionPoints(rect), Position::North,
-                                    Position::South, point.value);
+                                    Position::South, value);
                 paintBars(ctx, sourceIndex, rect, maxDepth);
+            } else {
+                frameValues[valueIdx] = NaN;
             }
             offset += barWidth + spaceBetweenBars;
         }

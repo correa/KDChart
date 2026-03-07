@@ -76,9 +76,16 @@ void TernaryPointDiagram::paint(PaintContext *paintContext)
     d->forgetAlreadyPaintedDataValues();
 
     int columnCount = model()->columnCount(rootIndex());
-    for (int column = 0; column < columnCount; column += datasetDimension()) {
-        int numrows = model()->rowCount(rootIndex());
-        for (int row = 0; row < numrows; row++) {
+    const int rowCount = model()->rowCount(rootIndex());
+    AnimationFrame animationFrame(d->m_animationCache, paintContext, rowCount, columnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
+
+    for (int column = 0; column + 2 < columnCount; column += datasetDimension()) {
+        for (int row = 0; row < rowCount; row++) {
+            const int xIdx = d->m_animationCache.cacheIndex(row, column, columnCount);
+            const int yIdx = d->m_animationCache.cacheIndex(row, column + 1, columnCount);
+            const int zIdx = d->m_animationCache.cacheIndex(row, column + 2, columnCount);
             QModelIndex base = model()->index(row, column, rootIndex()); // checked
             // see if there is data otherwise skip
             if (!model()->data(base).isNull()) {
@@ -92,6 +99,13 @@ void TernaryPointDiagram::paint(PaintContext *paintContext)
                          ( qreal )0.0);
                 z = qMax(model()->data(model()->index(row, column + 2, rootIndex())).toReal(), // checked
                          ( qreal )0.0);
+
+                x = d->m_animationCache.animatedValueForCell(row, column, columnCount, x, animationProgress);
+                y = d->m_animationCache.animatedValueForCell(row, column + 1, columnCount, y, animationProgress);
+                z = d->m_animationCache.animatedValueForCell(row, column + 2, columnCount, z, animationProgress);
+                frameValues[xIdx] = x;
+                frameValues[yIdx] = y;
+                frameValues[zIdx] = z;
 
                 // fix messed up data values (paint as much as possible)
                 qreal total = x + y + z;
@@ -111,6 +125,10 @@ void TernaryPointDiagram::paint(PaintContext *paintContext)
                     qDebug() << "TernaryPointDiagram::paint: data point x/y/z:"
                              << x << "/" << y << "/" << z << "ignored, unusable.";
                 }
+            } else {
+                frameValues[xIdx] = NaN;
+                frameValues[yIdx] = NaN;
+                frameValues[zIdx] = NaN;
             }
         }
     }

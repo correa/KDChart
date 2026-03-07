@@ -18,7 +18,6 @@
 #include "KDChartTextAttributes.h"
 
 using namespace KDChart;
-using namespace std;
 
 NormalLyingBarDiagram::NormalLyingBarDiagram(BarDiagram *d)
     : BarDiagramType(d)
@@ -131,6 +130,9 @@ void NormalLyingBarDiagram::paint(PaintContext *ctx)
                                barWidth, spaceBetweenBars, spaceBetweenGroups);
 
     LabelPaintCache lpc;
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, colCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
     for (int row = 0; row < rowCount; row++) {
         qreal offset = -groupWidth / 2 + spaceBetweenGroups / 2;
@@ -152,16 +154,25 @@ void NormalLyingBarDiagram::paint(PaintContext *ctx)
             const CartesianDiagramDataCompressor::CachePosition position(row, column);
             const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
             const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+            const int valueIdx = m_animationCache.cacheIndex(row, column, colCount);
+            qreal value = point.value;
 
-            QPointF dataPoint(0, (point.key + 0.5));
-            const QPointF topLeft = ctx->coordinatePlane()->translate(dataPoint);
-            dataPoint.rx() += point.value;
-            const QPointF bottomRight = ctx->coordinatePlane()->translate(dataPoint) + QPointF(0, barWidth);
+            if (!point.hidden && !ISNAN(value)) {
+                value = m_animationCache.animatedValueForCell(row, column, colCount, value, animationProgress);
+                frameValues[valueIdx] = value;
 
-            const QRectF rect = QRectF(topLeft, bottomRight).translated(1.0, offset);
-            m_private->addLabel(&lpc, sourceIndex, nullptr, PositionPoints(rect), Position::North,
-                                Position::South, point.value);
-            paintBars(ctx, sourceIndex, rect, maxDepth);
+                QPointF dataPoint(0, (point.key + 0.5));
+                const QPointF topLeft = ctx->coordinatePlane()->translate(dataPoint);
+                dataPoint.rx() += value;
+                const QPointF bottomRight = ctx->coordinatePlane()->translate(dataPoint) + QPointF(0, barWidth);
+
+                const QRectF rect = QRectF(topLeft, bottomRight).translated(1.0, offset);
+                m_private->addLabel(&lpc, sourceIndex, nullptr, PositionPoints(rect), Position::North,
+                                    Position::South, value);
+                paintBars(ctx, sourceIndex, rect, maxDepth);
+            } else {
+                frameValues[valueIdx] = NaN;
+            }
 
             offset += barWidth + spaceBetweenBars;
         }

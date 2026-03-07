@@ -132,6 +132,9 @@ void StackedLyingBarDiagram::paint(PaintContext *ctx)
                                barWidth, spaceBetweenBars, spaceBetweenGroups);
 
     LabelPaintCache lpc;
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, colCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
     for (int row = 0; row < rowCount; ++row) {
         qreal offset = spaceBetweenGroups;
         if (ba.useFixedBarWidth())
@@ -147,7 +150,8 @@ void StackedLyingBarDiagram::paint(PaintContext *ctx)
 
             const QModelIndex index = attributesModel()->mapToSource(p.index);
             ThreeDBarAttributes threeDAttrs = diagram()->threeDBarAttributes(index);
-            const qreal value = p.value;
+            const int valueIdx = m_animationCache.cacheIndex(row, col, colCount);
+            qreal value = p.value;
             qreal stackedValues = 0.0;
             qreal key = 0.0;
 
@@ -164,23 +168,30 @@ void StackedLyingBarDiagram::paint(PaintContext *ctx)
                 barWidth = (width - (offset * rowCount)) / rowCount;
             }
 
-            for (int k = col; k >= 0; --k) {
-                const CartesianDiagramDataCompressor::CachePosition position(row, k);
-                const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
-                if ((p.value >= 0.0 && point.value >= 0.0) || (p.value < 0.0 && point.value < 0.0))
-                    stackedValues += point.value;
-                key = point.key;
-            }
-            QPointF point = ctx->coordinatePlane()->translate(QPointF(stackedValues, key));
-            point.ry() -= offset + threeDOffset;
-            const QPointF previousPoint = ctx->coordinatePlane()->translate(QPointF(stackedValues - value, key));
-            const qreal barHeight = point.x() - previousPoint.x();
-            point.rx() -= barHeight;
+            if (!ISNAN(value)) {
+                value = m_animationCache.animatedValueForCell(row, col, colCount, value, animationProgress);
+                frameValues[valueIdx] = value;
+                for (int k = col; k >= 0; --k) {
+                    const CartesianDiagramDataCompressor::CachePosition stackedPosition(row, k);
+                    const CartesianDiagramDataCompressor::DataPoint point = compressor().data(stackedPosition);
+                    const qreal pointValue = m_animationCache.animatedValueForCell(row, k, colCount, point.value, animationProgress);
+                    if ((value >= 0.0 && pointValue >= 0.0) || (value < 0.0 && pointValue < 0.0))
+                        stackedValues += pointValue;
+                    key = point.key;
+                }
+                QPointF point = ctx->coordinatePlane()->translate(QPointF(stackedValues, key));
+                point.ry() -= offset + threeDOffset;
+                const QPointF previousPoint = ctx->coordinatePlane()->translate(QPointF(stackedValues - value, key));
+                const qreal barHeight = point.x() - previousPoint.x();
+                point.rx() -= barHeight;
 
-            const QRectF rect = QRectF(point, QSizeF(barHeight, barWidth)).translated(1, 0);
-            m_private->addLabel(&lpc, index, nullptr, PositionPoints(rect), Position::North,
-                                Position::South, value);
-            paintBars(ctx, index, rect, maxDepth);
+                const QRectF rect = QRectF(point, QSizeF(barHeight, barWidth)).translated(1, 0);
+                m_private->addLabel(&lpc, index, nullptr, PositionPoints(rect), Position::North,
+                                    Position::South, value);
+                paintBars(ctx, index, rect, maxDepth);
+            } else {
+                frameValues[valueIdx] = NaN;
+            }
         }
     }
     m_private->paintDataValueTextsAndMarkers(ctx, lpc, false);

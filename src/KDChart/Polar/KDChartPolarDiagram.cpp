@@ -123,6 +123,12 @@ void PolarDiagram::paintPolarMarkers(PaintContext *ctx, const QPolygonF &polygon
 
 void PolarDiagram::paint(PaintContext *ctx)
 {
+    const bool hasData = checkInvariants(true);
+    const int rowCount = hasData ? model()->rowCount(rootIndex()) : 0;
+    const int colCount = hasData ? model()->columnCount(rootIndex()) : 0;
+    AnimationFrame animationFrame(d->m_animationCache, ctx, rowCount, colCount, d->currentFrameValues);
+    d->currentAnimationProgress = animationFrame.progress();
+
     qreal dummy1, dummy2;
     paint(ctx, true, dummy1, dummy2);
     paint(ctx, false, dummy1, dummy2);
@@ -148,7 +154,9 @@ void PolarDiagram::paint(PaintContext *ctx,
         for (int iCol = 0; iCol < colCount; ++iCol) {
             for (int iRow = 0; iRow < rowCount; ++iRow) {
                 QModelIndex index = model()->index(iRow, iCol, rootIndex()); // checked
-                const qreal value = model()->data(index).toReal();
+                qreal value = model()->data(index).toReal();
+                value = d->m_animationCache.animatedValueForCell(iRow, iCol, colCount, value, d->currentAnimationProgress);
+                d->m_animationCache.storeFrameValue(d->currentFrameValues, iRow, iCol, colCount, value);
                 QPointF point = coordinatePlane()->translate(
                                     QPointF(value, iRow))
                     + ctx->rectangle().topLeft();
@@ -190,7 +198,9 @@ void PolarDiagram::paint(PaintContext *ctx,
             QPolygonF polygon;
             for (int iRow = 0; iRow < rowCount; ++iRow) {
                 QModelIndex index = model()->index(iRow, iCol, rootIndex()); // checked
-                const qreal value = model()->data(index).toReal();
+                qreal value = model()->data(index).toReal();
+                value = d->m_animationCache.animatedValueForCell(iRow, iCol, colCount, value, d->currentAnimationProgress);
+                d->m_animationCache.storeFrameValue(d->currentFrameValues, iRow, iCol, colCount, value);
                 QPointF point = coordinatePlane()->translate(QPointF(value, iRow))
                     + ctx->rectangle().topLeft();
                 polygon.append(point);

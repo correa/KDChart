@@ -43,6 +43,12 @@ void NormalPlotter::paint(PaintContext *ctx)
     const CartesianCoordinatePlane *const plane = static_cast<CartesianCoordinatePlane *>(ctx->coordinatePlane());
     const int colCount = compressor().modelDataColumns();
     const int rowCount = compressor().modelDataRows();
+    if (colCount == 0 || rowCount == 0)
+        return;
+
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, colCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
     LabelPaintCache lpc;
 
@@ -51,11 +57,17 @@ void NormalPlotter::paint(PaintContext *ctx)
             LineAttributesInfoList lineList;
             PlotterDiagramCompressor::DataPoint lastPoint;
             for (PlotterDiagramCompressor::Iterator it = plotterCompressor().begin(dataset); it != plotterCompressor().end(dataset); ++it) {
-                const PlotterDiagramCompressor::DataPoint point = *it;
+                PlotterDiagramCompressor::DataPoint point = *it;
 
                 const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+                const QModelIndex valueIndex = sourceIndex.isValid() ? sourceIndex : point.index;
                 LineAttributes laCell = diagram()->lineAttributes(sourceIndex);
                 const LineAttributes::MissingValuesPolicy policy = laCell.missingValuesPolicy();
+
+                if (!ISNAN(point.value)) {
+                    point.value = m_animationCache.animatedValueForIndex(valueIndex, colCount, point.value, animationProgress);
+                }
+                m_animationCache.storeFrameValueForIndex(frameValues, valueIndex, colCount, point.value);
 
                 if (ISNAN(point.key) || ISNAN(point.value)) {
                     switch (policy) {
@@ -82,7 +94,7 @@ void NormalPlotter::paint(PaintContext *ctx)
                     m_private->addLabel(&lpc, sourceIndex, nullptr, pts, Position::NorthWest,
                                         Position::NorthWest, point.value);
 
-                    const bool lineValid = a.toPoint() != b.toPoint() && PaintingHelpers::isFinite(a);
+                    const bool lineValid = PaintingHelpers::isFinite(a) && a.toPoint() != b.toPoint();
                     if (lineValid) {
                         // data line
                         lineList.append(LineAttributesInfo(sourceIndex, a, b));
@@ -106,19 +118,23 @@ void NormalPlotter::paint(PaintContext *ctx)
         }
 
     } else {
-        if (colCount == 0 || rowCount == 0)
-            return;
         for (int column = 0; column < colCount; ++column) {
             LineAttributesInfoList lineList;
             CartesianDiagramDataCompressor::DataPoint lastPoint;
 
             for (int row = 0; row < rowCount; ++row) {
                 const CartesianDiagramDataCompressor::CachePosition position(row, column);
-                const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
+                CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
 
                 const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+                const QModelIndex valueIndex = sourceIndex.isValid() ? sourceIndex : point.index;
                 LineAttributes laCell = diagram()->lineAttributes(sourceIndex);
                 const LineAttributes::MissingValuesPolicy policy = laCell.missingValuesPolicy();
+
+                if (!ISNAN(point.value)) {
+                    point.value = m_animationCache.animatedValueForIndex(valueIndex, colCount, point.value, animationProgress);
+                }
+                m_animationCache.storeFrameValueForIndex(frameValues, valueIndex, colCount, point.value);
 
                 if (ISNAN(point.key) || ISNAN(point.value)) {
                     switch (policy) {
@@ -168,4 +184,5 @@ void NormalPlotter::paint(PaintContext *ctx)
             PaintingHelpers::paintElements(m_private, ctx, lpc, lineList);
         }
     }
+
 }

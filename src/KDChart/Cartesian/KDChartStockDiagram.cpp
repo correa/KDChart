@@ -286,6 +286,7 @@ void StockDiagram::paint(PaintContext *context)
 
     PainterSaver painterSaver(context->painter());
     const int rowCount = attributesModel()->rowCount(attributesModelRootIndex());
+    const int modelColumnCount = attributesModel()->columnCount(attributesModelRootIndex());
     const int divisor = [&] {
         switch (d->type) {
         case HighLowClose:
@@ -298,7 +299,19 @@ void StockDiagram::paint(PaintContext *context)
         Q_UNREACHABLE();
     }();
 
-    const int colCount = attributesModel()->columnCount(attributesModelRootIndex()) / divisor;
+    const int colCount = modelColumnCount / divisor;
+    AnimationFrame animationFrame(d->m_animationCache, context, rowCount, modelColumnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
+
+    const auto animatePoint = [this, modelColumnCount, animationProgress, &frameValues](CartesianDiagramDataCompressor::DataPoint &point) {
+        const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+        const QModelIndex valueIndex = sourceIndex.isValid() ? sourceIndex : point.index;
+        if (!ISNAN(point.value)) {
+            point.value = d->m_animationCache.animatedValueForIndex(valueIndex, modelColumnCount, point.value, animationProgress);
+        }
+        d->m_animationCache.storeFrameValueForIndex(frameValues, valueIndex, modelColumnCount, point.value);
+    };
     for (int col = 0; col < colCount; ++col) {
         for (int row = 0; row < rowCount; row++) {
             CartesianDiagramDataCompressor::DataPoint low;
@@ -316,6 +329,9 @@ void StockDiagram::paint(PaintContext *context)
                 low = d->compressor.data(lowPos);
                 high = d->compressor.data(highPos);
                 close = d->compressor.data(closePos);
+                animatePoint(low);
+                animatePoint(high);
+                animatePoint(close);
             } else if (d->type == OpenHighLowClose || d->type == Candlestick) {
                 const CartesianDiagramDataCompressor::CachePosition openPos(row, col * divisor);
                 const CartesianDiagramDataCompressor::CachePosition highPos(row, col * divisor + 1);
@@ -325,9 +341,14 @@ void StockDiagram::paint(PaintContext *context)
                 low = d->compressor.data(lowPos);
                 high = d->compressor.data(highPos);
                 close = d->compressor.data(closePos);
-                if (d->type == Candlestick) {
+                animatePoint(open);
+                animatePoint(low);
+                animatePoint(high);
+                animatePoint(close);
+                if (d->type == Candlestick && d->dataContainsMedian) {
                     const CartesianDiagramDataCompressor::CachePosition medianPos(row, col * divisor + 4);
                     median = d->compressor.data(medianPos);
+                    animatePoint(median);
                 }
             }
 
@@ -346,6 +367,7 @@ void StockDiagram::paint(PaintContext *context)
             }
         }
     }
+
 }
 
 void StockDiagram::resize(const QSizeF &size)

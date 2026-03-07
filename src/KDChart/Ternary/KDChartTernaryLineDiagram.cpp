@@ -88,10 +88,17 @@ void TernaryLineDiagram::paint(PaintContext *paintContext)
     d->forgetAlreadyPaintedDataValues();
 
     int columnCount = model()->columnCount(rootIndex());
+    const int rowCount = model()->rowCount(rootIndex());
+    AnimationFrame animationFrame(d->m_animationCache, paintContext, rowCount, columnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
+
     QPointF start;
-    for (int column = 0; column < columnCount; column += datasetDimension()) {
-        int numrows = model()->rowCount(rootIndex());
-        for (int row = 0; row < numrows; row++) {
+    for (int column = 0; column + 2 < columnCount; column += datasetDimension()) {
+        for (int row = 0; row < rowCount; row++) {
+            const int xIdx = d->m_animationCache.cacheIndex(row, column, columnCount);
+            const int yIdx = d->m_animationCache.cacheIndex(row, column + 1, columnCount);
+            const int zIdx = d->m_animationCache.cacheIndex(row, column + 2, columnCount);
             // see if there is data otherwise skip
             QModelIndex base = model()->index(row, column); // checked
             if (!model()->data(base).isNull()) {
@@ -105,6 +112,13 @@ void TernaryLineDiagram::paint(PaintContext *paintContext)
                          ( qreal )0.0);
                 z = qMax(model()->data(model()->index(row, column + 2, rootIndex())).toReal(), // checked
                          ( qreal )0.0);
+
+                x = d->m_animationCache.animatedValueForCell(row, column, columnCount, x, animationProgress);
+                y = d->m_animationCache.animatedValueForCell(row, column + 1, columnCount, y, animationProgress);
+                z = d->m_animationCache.animatedValueForCell(row, column + 2, columnCount, z, animationProgress);
+                frameValues[xIdx] = x;
+                frameValues[yIdx] = y;
+                frameValues[zIdx] = z;
 
                 qreal total = x + y + z;
                 if (fabs(total) > 3 * std::numeric_limits<qreal>::epsilon()) {
@@ -129,6 +143,10 @@ void TernaryLineDiagram::paint(PaintContext *paintContext)
                     qDebug() << "TernaryPointDiagram::paint: data point x/y/z:"
                              << x << "/" << y << "/" << z << "ignored, unusable.";
                 }
+            } else {
+                frameValues[xIdx] = NaN;
+                frameValues[yIdx] = NaN;
+                frameValues[zIdx] = NaN;
             }
         }
     }

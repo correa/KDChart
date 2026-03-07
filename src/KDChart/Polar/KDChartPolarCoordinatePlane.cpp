@@ -71,6 +71,9 @@ void PolarCoordinatePlane::paint(QPainter *painter)
     ctx.setPainter(painter);
     ctx.setCoordinatePlane(this);
     ctx.setRectangle(geometry() /*d->contentRect*/);
+    ctx.setAnimationActive(parent() ? parent()->isAnimationActive() : false);
+    ctx.setAnimationProgress(parent() ? parent()->animationProgress() : 1.0);
+    ctx.setAnimationReplayFromZero(parent() ? parent()->isAnimationReplayFromZero() : false);
 
     // 1. ask (only!) PolarDiagrams if they need additional space for data labels / data comments
 

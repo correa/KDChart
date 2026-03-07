@@ -16,6 +16,7 @@
 #include "KDChartAbstractDiagram.h"
 #include "KDChartAbstractDiagram_p.h"
 #include "KDChartBarDiagram.h"
+#include "KDChartChart.h"
 #include "KDChartGridAttributes.h"
 #include "KDChartPaintContext.h"
 #include "KDChartPainterSaver_p.h"
@@ -82,6 +83,9 @@ void CartesianCoordinatePlane::paint(QPainter *painter)
         ctx.setCoordinatePlane(this);
         const QRectF drawArea(drawingArea());
         ctx.setRectangle(drawArea);
+        ctx.setAnimationActive(parent() ? parent()->isAnimationActive() : false);
+        ctx.setAnimationProgress(parent() ? parent()->animationProgress() : 1.0);
+        ctx.setAnimationReplayFromZero(parent() ? parent()->isAnimationReplayFromZero() : false);
 
         // enabling clipping so that we're not drawing outside
         PainterSaver painterSaver(painter);

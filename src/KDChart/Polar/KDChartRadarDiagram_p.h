@@ -23,7 +23,9 @@
 //
 
 #include "KDChartAbstractPolarDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
 #include "KDChartRadarDiagram.h"
+#include <QVector>
 
 #include <KDABLibFakes>
 
@@ -47,6 +49,10 @@ public:
         , fillAlpha(rhs.fillAlpha)
     {
     }
+
+    AnimationValueCache m_animationCache;
+    qreal currentAnimationProgress = 1.0;
+    QVector<qreal> currentFrameValues;
 
 private:
     bool closeDatasets = false;

@@ -23,8 +23,10 @@
 //
 
 #include "KDChartAbstractTernaryDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
 
 #include <KDABLibFakes>
+#include <QVector>
 
 namespace KDChart {
 
@@ -45,6 +47,8 @@ public:
         : AbstractTernaryDiagram::Private(rhs)
     {
     }
+
+    AnimationValueCache m_animationCache;
 };
 
 KDCHART_IMPL_DERIVED_DIAGRAM(TernaryLineDiagram, AbstractTernaryDiagram, TernaryCoordinatePlane)

@@ -946,7 +946,7 @@ qreal AbstractDiagram::valueForCell(int row, int column) const
 {
     if (!d->attributesModel->hasIndex(row, column, attributesModelRootIndex())) {
         qWarning() << "AbstractDiagram::valueForCell(): Requesting value for invalid index!";
-        return std::numeric_limits<qreal>::quiet_NaN();
+        return NaN;
     }
     return d->attributesModel->data(
                                  d->attributesModel->index(row, column, attributesModelRootIndex()))

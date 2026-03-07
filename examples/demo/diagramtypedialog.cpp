@@ -117,6 +117,7 @@ void DiagramTypeDialog::Private::typeChanged(int index)
         ui.subtypeSelector->setCurrentIndex(m_typemap[type]);
         m_chart->takeCoordinatePlane(m_planes[lastType]);
         m_chart->addCoordinatePlane(m_planes[type]);
+        m_chart->replayAnimation(true);
 
         lastIndex = index;
         Q_EMIT qq->diagramTypeChanged(type, subType);
@@ -135,6 +136,7 @@ void DiagramTypeDialog::Private::subtypeChanged(int index)
         Q_ASSERT(bar);
         bar->setType(static_cast<BarDiagram::BarType>(index));
         m_typemap[type] = static_cast<DiagramTypeDialog::Subtype>(index);
+        m_chart->replayAnimation(true);
         break;
     }
     case (DiagramTypeDialog::Line): {
@@ -142,6 +144,7 @@ void DiagramTypeDialog::Private::subtypeChanged(int index)
         Q_ASSERT(line);
         line->setType(static_cast<LineDiagram::LineType>(index));
         m_typemap[type] = static_cast<DiagramTypeDialog::Subtype>(index);
+        m_chart->replayAnimation(true);
         break;
         break;
     }

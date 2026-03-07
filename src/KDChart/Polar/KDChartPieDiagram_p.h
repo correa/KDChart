@@ -23,6 +23,8 @@
 //
 
 #include "KDChartAbstractPieDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
+#include <QVector>
 
 #include <KDABLibFakes>
 
@@ -49,6 +51,11 @@ public:
     {
         // just for consistency
     }
+
+    AnimationValueCache m_animationCache;
+    qreal currentAnimationProgress = 1.0;
+    bool currentAnimationReplayFromZero = false;
+    QVector<qreal> currentFrameValues;
 
 protected:
     // this information needed temporarily at drawing time

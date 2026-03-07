@@ -20,7 +20,6 @@
 #include "PaintingHelpers_p.h"
 
 using namespace KDChart;
-using namespace std;
 
 StackedLineDiagram::StackedLineDiagram(LineDiagram *d)
     : LineDiagramType(d)
@@ -93,6 +92,12 @@ void StackedLineDiagram::paintWithLines(PaintContext *ctx)
 
     const int columnCount = compressor().modelDataColumns();
     const int rowCount = compressor().modelDataRows();
+    if (columnCount == 0 || rowCount == 0)
+        return;
+
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, columnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
     // FIXME integrate column index retrieval to compressor:
     //    int maxFound = 0;
@@ -108,8 +113,6 @@ void StackedLineDiagram::paintWithLines(PaintContext *ctx)
 
     LabelPaintCache lpc;
     LineAttributesInfoList lineList;
-
-    QVector<qreal> percentSumValues;
 
     QList<QPointF> bottomPoints;
     bool bFirstDataset = true;
@@ -127,6 +130,7 @@ void StackedLineDiagram::paintWithLines(PaintContext *ctx)
             const CartesianDiagramDataCompressor::CachePosition position(row, column);
             CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
             const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+            const int valueIdx = m_animationCache.cacheIndex(row, column, columnCount);
 
             const LineAttributes laCell = diagram()->lineAttributes(sourceIndex);
             const bool bDisplayCellArea = laCell.displayArea();
@@ -136,30 +140,43 @@ void StackedLineDiagram::paintWithLines(PaintContext *ctx)
             if (ISNAN(point.value) && policy == LineAttributes::MissingValuesShownAsZero)
                 point.value = 0.0;
 
+            if (!ISNAN(point.value)) {
+                point.value = m_animationCache.animatedValueForCell(row, column, columnCount, point.value, animationProgress);
+                frameValues[valueIdx] = point.value;
+            } else {
+                frameValues[valueIdx] = NaN;
+            }
+
             qreal stackedValues = 0, nextValues = 0, nextKey = 0;
             for (int column2 = column; column2 >= 0; --column2) {
-                const CartesianDiagramDataCompressor::CachePosition position(row, column2);
-                const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
-                if (!ISNAN(point.value)) {
-                    stackedValues += point.value;
+                const CartesianDiagramDataCompressor::CachePosition stackedPosition(row, column2);
+                const CartesianDiagramDataCompressor::DataPoint stackedPoint = compressor().data(stackedPosition);
+                if (!ISNAN(stackedPoint.value)) {
+                    const qreal animatedValue = m_animationCache.animatedValueForCell(row, column2, columnCount,
+                                                                     stackedPoint.value, animationProgress);
+                    stackedValues += animatedValue;
                 } else if (policy == LineAttributes::MissingValuesAreBridged) {
-                    const qreal interpolation = interpolateMissingValue(position);
+                    const qreal interpolation = interpolateMissingValue(stackedPosition);
                     if (!ISNAN(interpolation))
-                        stackedValues += interpolation;
+                        stackedValues += m_animationCache.animatedValueForCell(row, column2, columnCount,
+                                                              interpolation, animationProgress);
                 }
 
                 // qDebug() << valueForCell( iRow, iColumn2 );
                 if (row + 1 < rowCount) {
-                    const CartesianDiagramDataCompressor::CachePosition position(row + 1, column2);
-                    const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
-                    if (!ISNAN(point.value)) {
-                        nextValues += point.value;
+                    const CartesianDiagramDataCompressor::CachePosition nextPosition(row + 1, column2);
+                    const CartesianDiagramDataCompressor::DataPoint nextPoint = compressor().data(nextPosition);
+                    if (!ISNAN(nextPoint.value)) {
+                        const qreal animatedValue = m_animationCache.animatedValueForCell(row + 1, column2, columnCount,
+                                                                         nextPoint.value, animationProgress);
+                        nextValues += animatedValue;
                     } else if (policy == LineAttributes::MissingValuesAreBridged) {
-                        const qreal interpolation = interpolateMissingValue(position);
+                        const qreal interpolation = interpolateMissingValue(nextPosition);
                         if (!ISNAN(interpolation))
-                            nextValues += interpolation;
+                            nextValues += m_animationCache.animatedValueForCell(row + 1, column2, columnCount,
+                                                               interpolation, animationProgress);
                     }
-                    nextKey = point.key;
+                    nextKey = nextPoint.key;
                 }
             }
             // qDebug() << stackedValues << endl;
@@ -225,6 +242,12 @@ void StackedLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
 
     const int columnCount = compressor().modelDataColumns();
     const int rowCount = compressor().modelDataRows();
+    if (columnCount == 0 || rowCount == 0)
+        return;
+
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, columnCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
     Q_ASSERT(dynamic_cast<CartesianCoordinatePlane *>(ctx->coordinatePlane()));
     const auto plane = static_cast<CartesianCoordinatePlane *>(ctx->coordinatePlane());
@@ -246,8 +269,6 @@ void StackedLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
     LabelPaintCache lpc;
     LineAttributesInfoList lineList;
 
-    QVector<qreal> percentSumValues;
-
     for (int column = 0; column < columnCount; ++column) {
         CartesianDiagramDataCompressor::CachePosition previousCellPosition;
 
@@ -260,6 +281,7 @@ void StackedLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
             const CartesianDiagramDataCompressor::CachePosition position(row, column);
             CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
             const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+            const int valueIdx = m_animationCache.cacheIndex(row, column, columnCount);
 
             const LineAttributes laCell = diagram()->lineAttributes(sourceIndex);
             const bool bDisplayCellArea = laCell.displayArea();
@@ -268,6 +290,13 @@ void StackedLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
 
             if (ISNAN(point.value) && policy == LineAttributes::MissingValuesShownAsZero)
                 point.value = 0.0;
+
+            if (!ISNAN(point.value)) {
+                point.value = m_animationCache.animatedValueForCell(row, column, columnCount, point.value, animationProgress);
+                frameValues[valueIdx] = point.value;
+            } else {
+                frameValues[valueIdx] = NaN;
+            }
 
             // TODO: revert back to lambdas when we stop caring about pre-C++11
             // auto valueAt = [&] ( int row, int col ) -> qreal {
@@ -289,14 +318,19 @@ void StackedLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
 
             struct valueAtLambda
             {
-                valueAtLambda(int rowCount, StackedLineDiagram *_this, LineAttributes::MissingValuesPolicy policy)
+                valueAtLambda(int rowCount, int columnCount, qreal animationProgress,
+                              StackedLineDiagram *_this, LineAttributes::MissingValuesPolicy policy)
                     : rowCount(rowCount)
+                    , columnCount(columnCount)
+                    , animationProgress(animationProgress)
                     , _this(_this)
                     , policy(policy)
                 {
                 }
 
                 int rowCount;
+                int columnCount;
+                qreal animationProgress;
                 StackedLineDiagram *_this;
                 LineAttributes::MissingValuesPolicy policy;
 
@@ -308,13 +342,13 @@ void StackedLineDiagram::paintWithSplines(PaintContext *ctx, qreal tension)
 
                     const CartesianDiagramDataCompressor::CachePosition position(row, col);
                     const CartesianDiagramDataCompressor::DataPoint point = _this->compressor().data(position);
-
-                    return !ISNAN(point.value)                              ? point.value
+                    const qreal value = !ISNAN(point.value)                              ? point.value
                         : policy == LineAttributes::MissingValuesAreBridged ? _this->interpolateMissingValue(position)
                                                                             : NAN;
+                    return _this->m_animationCache.animatedValueForCell(row, col, columnCount, value, animationProgress);
                 }
             };
-            valueAtLambda valueAt(rowCount, this, policy);
+            valueAtLambda valueAt(rowCount, columnCount, animationProgress, this, policy);
 
             struct safeAddLambda
             {

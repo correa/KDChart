@@ -15,6 +15,7 @@
 #include <QtDebug>
 
 #include "KDChartAbstractTernaryDiagram.h"
+#include "KDChartChart.h"
 #include "KDChartPaintContext.h"
 #include "KDChartPainterSaver_p.h"
 #include "KDChartTernaryAxis.h"
@@ -152,6 +153,9 @@ void TernaryCoordinatePlane::paint(QPainter *painter)
         ctx.setCoordinatePlane(this);
         const QRectF drawArea(areaGeometry());
         ctx.setRectangle(drawArea);
+        ctx.setAnimationActive(parent() ? parent()->isAnimationActive() : false);
+        ctx.setAnimationProgress(parent() ? parent()->animationProgress() : 1.0);
+        ctx.setAnimationReplayFromZero(parent() ? parent()->isAnimationReplayFromZero() : false);
 
         // paint the coordinate system rulers:
         Q_ASSERT(d->grid != nullptr);

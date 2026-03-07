@@ -31,8 +31,8 @@ const QPair<QPointF, QPointF> PercentPlotter::calculateDataBoundaries() const
 {
     const int rowCount = compressor().modelDataRows();
     const int colCount = compressor().modelDataColumns();
-    qreal xMin = std::numeric_limits<qreal>::quiet_NaN();
-    qreal xMax = std::numeric_limits<qreal>::quiet_NaN();
+    qreal xMin = NaN;
+    qreal xMax = NaN;
     const qreal yMin = 0.0;
     const qreal yMax = 100.0;
 
@@ -62,7 +62,7 @@ class Value
 {
 public:
     Value()
-        : value(std::numeric_limits<qreal>::quiet_NaN())
+        : value(NaN)
     {
     }
     // allow implicit conversion
@@ -91,6 +91,10 @@ void PercentPlotter::paint(PaintContext *ctx)
     if (colCount == 0 || rowCount == 0)
         return;
 
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, colCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
+
     LabelPaintCache lpc;
 
     // this map contains the y-values to each x-value
@@ -99,7 +103,13 @@ void PercentPlotter::paint(PaintContext *ctx)
     for (int col = 0; col < colCount; ++col) {
         for (int row = 0; row < rowCount; ++row) {
             const CartesianDiagramDataCompressor::CachePosition position(row, col);
-            const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
+            CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
+            const QModelIndex sourceIndex = attributesModel()->mapToSource(point.index);
+            const QModelIndex valueIndex = sourceIndex.isValid() ? sourceIndex : point.index;
+            if (!ISNAN(point.value)) {
+                point.value = m_animationCache.animatedValueForIndex(valueIndex, colCount, point.value, animationProgress);
+            }
+            m_animationCache.storeFrameValueForIndex(frameValues, valueIndex, colCount, point.value);
             diagramValues[point.key].resize(colCount);
             diagramValues[point.key][col].first = point.value;
             diagramValues[point.key][col].second = point.index;
@@ -236,4 +246,5 @@ void PercentPlotter::paint(PaintContext *ctx)
         }
         PaintingHelpers::paintElements(m_private, ctx, lpc, lineList);
     }
+
 }

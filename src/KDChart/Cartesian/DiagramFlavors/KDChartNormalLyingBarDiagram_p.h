@@ -22,6 +22,8 @@
 // We mean it.
 //
 #include "KDChartBarDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
+#include <QVector>
 
 namespace KDChart {
 
@@ -35,6 +37,10 @@ public:
     BarDiagram::BarType type() const override;
     const QPair<QPointF, QPointF> calculateDataBoundaries() const override;
     void paint(PaintContext *ctx) override;
+
+private:
+
+    AnimationValueCache m_animationCache;
 };
 }
 

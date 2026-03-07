@@ -152,6 +152,10 @@ void RingDiagram::paint(PaintContext *ctx)
 
     const int rCount = rowCount();
     const int colCount = columnCount();
+    AnimationFrame animationFrame(d->m_animationCache, ctx, rCount, colCount, d->currentFrameValues);
+    d->currentAnimationProgress = animationFrame.progress();
+    d->currentAnimationReplayFromZero = ctx->isAnimationReplayFromZero();
+    d->currentDatasetTotals = QVector<qreal>(rCount, 0.0);
 
     // QRectF contentsRect = PolarCoordinatePlane::Private::contentsRect( polarCoordinatePlane() );
     QRectF contentsRect = ctx->rectangle();
@@ -199,22 +203,34 @@ void RingDiagram::paint(PaintContext *ctx)
     QVariant vValY;
 
     d->forgetAlreadyPaintedDataValues();
+    const qreal sweepProgress = d->currentAnimationReplayFromZero ? d->currentAnimationProgress : 1.0;
     for (int iRow = 0; iRow < rCount; ++iRow) {
-        const qreal sum = valueTotals(iRow);
+        QVector<qreal> rowValues(colCount, 0.0);
+        QVector<bool> rowHasValue(colCount, false);
+        qreal sum = 0.0;
+        for (int iColumn = 0; iColumn < colCount; ++iColumn) {
+            bool bOK;
+            qreal cellValue = qAbs(model()->data(model()->index(iRow, iColumn, rootIndex())).toReal(&bOK)); // checked
+            if (bOK) {
+                cellValue = d->m_animationCache.animatedValueForCell(iRow, iColumn, colCount, cellValue, d->currentAnimationProgress);
+                rowValues[iColumn] = cellValue;
+                rowHasValue[iColumn] = true;
+                sum += cellValue;
+                d->m_animationCache.storeFrameValue(d->currentFrameValues, iRow, iColumn, colCount, cellValue);
+            } else {
+                d->m_animationCache.storeFrameValue(d->currentFrameValues, iRow, iColumn, colCount, NaN);
+            }
+        }
+        d->currentDatasetTotals[iRow] = sum;
         if (sum == 0.0) // nothing to draw
             continue;
         qreal currentValue = plane ? plane->startPosition() : 0.0;
         const qreal sectorsPerValue = 360.0 / sum;
 
         for (int iColumn = 0; iColumn < colCount; ++iColumn) {
-            // is there anything at all at this column?
-            bool bOK;
-            const qreal cellValue = qAbs(model()->data(model()->index(iRow, iColumn, rootIndex())) // checked
-                                             .toReal(&bOK));
-
-            if (bOK) {
+            if (rowHasValue[iColumn]) {
                 d->startAngles[iRow][iColumn] = currentValue;
-                d->angleLens[iRow][iColumn] = cellValue * sectorsPerValue;
+                d->angleLens[iRow][iColumn] = rowValues[iColumn] * sectorsPerValue * sweepProgress;
             } else { // mark as non-existent
                 d->angleLens[iRow][iColumn] = 0.0;
                 if (iColumn > 0.0) {
@@ -379,7 +395,9 @@ void RingDiagram::drawPieSurface(QPainter *painter, uint dataset, uint slice, qr
             // qDebug() << poly;
             // find the value and paint it
             // fix value position
-            const qreal sum = valueTotals(dataset);
+            const qreal sum = dataset < d->currentDatasetTotals.size()
+                ? d->currentDatasetTotals[dataset]
+                : valueTotals(dataset);
             painter->drawPolygon(poly);
 
             d->reverseMapper.addPolygon(index.row(), index.column(), poly);

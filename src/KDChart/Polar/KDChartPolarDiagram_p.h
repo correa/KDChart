@@ -23,6 +23,8 @@
 //
 
 #include "KDChartAbstractPolarDiagram_p.h"
+#include "KDChartAnimationValueCache_p.h"
+#include <QVector>
 
 #include <KDABLibFakes>
 
@@ -47,6 +49,10 @@ public:
         , closeDatasets(rhs.closeDatasets)
     {
     }
+
+    AnimationValueCache m_animationCache;
+    qreal currentAnimationProgress = 1.0;
+    QVector<qreal> currentFrameValues;
 
 private:
     QMap<int, bool> showDelimitersAtPosition;

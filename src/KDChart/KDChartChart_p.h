@@ -24,6 +24,8 @@
 
 #include <QHBoxLayout>
 #include <QObject>
+#include <QEasingCurve>
+#include <QVariantAnimation>
 #include <QVBoxLayout>
 
 #include "KDChartAbstractArea.h"
@@ -128,6 +130,14 @@ public:
     QSize overrideSize;
     bool isFloatingLegendsLayoutDirty;
     bool isPlanesLayoutDirty;
+    Chart::AnimationOptions animationOptions;
+    int animationDuration;
+    QEasingCurve animationEasingCurve;
+    QVariantAnimation *animationDriver;
+    bool animationActive;
+    qreal animationProgress;
+    bool animationReplayFromZeroPending;
+    bool animationReplayFromZeroActive;
 
     // since we do not want to derive Chart from AbstractAreaBase, we store the attributes
     // here and call two static painting methods to draw the background and frame.
@@ -165,6 +175,9 @@ public:
     QVector<LayoutGraphNode *> buildPlaneLayoutGraph();
 
 public Q_SLOTS:
+    void slotPlaneNeedUpdate();
+    void slotAnimationValueChanged(const QVariant &value);
+    void slotAnimationFinished();
     void slotLayoutPlanes();
     void slotResizePlanes();
     void slotLegendPositionChanged(AbstractAreaWidget *legend);

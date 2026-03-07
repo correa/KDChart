@@ -115,20 +115,26 @@ void PercentLyingBarDiagram::paint(PaintContext *ctx)
                                barWidth, spaceBetweenBars, spaceBetweenGroups);
 
     LabelPaintCache lpc;
-    const qreal maxValue = 100.0; // always 100 %
-    qreal sumValues = 0;
-    QVector<qreal> sumValuesVector;
+    AnimationFrame animationFrame(m_animationCache, ctx, rowCount, colCount);
+    const qreal animationProgress = animationFrame.progress();
+    QVector<qreal> &frameValues = animationFrame.frameValues();
 
-    // calculate sum of values for each column and store
+    const qreal maxValue = 100.0; // always 100 %
+    QVector<qreal> sumValuesVector(rowCount, 0.0);
+
+    // calculate per-row sums from the current animation frame
     for (int row = 0; row < rowCount; ++row) {
         for (int col = 0; col < colCount; ++col) {
             const CartesianDiagramDataCompressor::CachePosition position(row, col);
             const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
-            // if ( point.value > 0 )
-            sumValues += qMax(point.value, -point.value);
-            if (col == colCount - 1) {
-                sumValuesVector << sumValues;
-                sumValues = 0;
+            const int valueIdx = m_animationCache.cacheIndex(row, col, colCount);
+            qreal value = point.value;
+            if (!ISNAN(value)) {
+                value = m_animationCache.animatedValueForCell(row, col, colCount, value, animationProgress);
+                frameValues[valueIdx] = value;
+                sumValuesVector[row] += qMax(value, -value);
+            } else {
+                frameValues[valueIdx] = NaN;
             }
         }
     }
@@ -162,36 +168,47 @@ void PercentLyingBarDiagram::paint(PaintContext *ctx)
                 barWidth = (width - (offset * rowCount)) / rowCount;
             }
 
-            const qreal value = qMax(p.value, -p.value);
+            const int valueIdx = m_animationCache.cacheIndex(curRow, col, colCount);
+            const qreal rawValue = (valueIdx >= 0 && valueIdx < frameValues.size())
+                ? frameValues.at(valueIdx)
+                : m_animationCache.animatedValueForCell(curRow, col, colCount, p.value, animationProgress);
+            const qreal value = ISNAN(rawValue) ? rawValue : qMax(rawValue, -rawValue);
             qreal stackedValues = 0.0;
             qreal key = 0.0;
 
             // calculate stacked percent value
             // we only take in account positives values for now.
             for (int k = col; k >= 0; --k) {
-                const CartesianDiagramDataCompressor::CachePosition position(curRow, k);
-                const CartesianDiagramDataCompressor::DataPoint point = compressor().data(position);
-                stackedValues += qMax(point.value, -point.value);
+                const CartesianDiagramDataCompressor::CachePosition stackedPosition(curRow, k);
+                const CartesianDiagramDataCompressor::DataPoint point = compressor().data(stackedPosition);
+                const int stackedValueIdx = m_animationCache.cacheIndex(curRow, k, colCount);
+                const qreal stackedRawValue = (stackedValueIdx >= 0 && stackedValueIdx < frameValues.size())
+                    ? frameValues.at(stackedValueIdx)
+                    : m_animationCache.animatedValueForCell(curRow, k, colCount, point.value, animationProgress);
+                if (!ISNAN(stackedRawValue))
+                    stackedValues += qMax(stackedRawValue, -stackedRawValue);
                 key = point.key;
             }
 
-            QPointF point, previousPoint;
-            if (sumValuesVector.at(curRow) != 0 && value > 0) {
-                QPointF dataPoint((stackedValues / sumValuesVector.at(curRow) * maxValue), key);
-                point = ctx->coordinatePlane()->translate(dataPoint);
-                point.ry() -= offset + threeDOffset;
+            if (!ISNAN(value)) {
+                QPointF point, previousPoint;
+                if (sumValuesVector.at(curRow) != 0 && value > 0) {
+                    QPointF dataPoint((stackedValues / sumValuesVector.at(curRow) * maxValue), key);
+                    point = ctx->coordinatePlane()->translate(dataPoint);
+                    point.ry() -= offset + threeDOffset;
 
-                previousPoint = ctx->coordinatePlane()->translate(QPointF(((stackedValues - value) / sumValuesVector.at(curRow) * maxValue), key));
+                    previousPoint = ctx->coordinatePlane()->translate(QPointF(((stackedValues - value) / sumValuesVector.at(curRow) * maxValue), key));
+                }
+
+                const qreal barHeight = point.x() - previousPoint.x();
+
+                point.setX(point.x() - barHeight);
+
+                const QRectF rect = QRectF(point, QSizeF(barHeight, barWidth)).translated(1, 0);
+                m_private->addLabel(&lpc, sourceIndex, nullptr, PositionPoints(rect), Position::North,
+                                    Position::South, value);
+                paintBars(ctx, sourceIndex, rect, maxDepth);
             }
-
-            const qreal barHeight = point.x() - previousPoint.x();
-
-            point.setX(point.x() - barHeight);
-
-            const QRectF rect = QRectF(point, QSizeF(barHeight, barWidth)).translated(1, 0);
-            m_private->addLabel(&lpc, sourceIndex, nullptr, PositionPoints(rect), Position::North,
-                                Position::South, value);
-            paintBars(ctx, sourceIndex, rect, maxDepth);
         }
     }
     m_private->paintDataValueTextsAndMarkers(ctx, lpc, false);
