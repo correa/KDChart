@@ -25,6 +25,7 @@
 #include <QHBoxLayout>
 #include <QObject>
 #include <QEasingCurve>
+#include <QElapsedTimer>
 #include <QVariantAnimation>
 #include <QVBoxLayout>
 
@@ -138,6 +139,7 @@ public:
     qreal animationProgress;
     bool animationReplayFromZeroPending;
     bool animationReplayFromZeroActive;
+    QElapsedTimer animationClock;
 
     // since we do not want to derive Chart from AbstractAreaBase, we store the attributes
     // here and call two static painting methods to draw the background and frame.

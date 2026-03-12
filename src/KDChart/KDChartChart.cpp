@@ -623,6 +623,16 @@ void Chart::Private::slotPlaneNeedUpdate()
         animationProgress = 1.0;
         animationReplayFromZeroActive = false;
         animationReplayFromZeroPending = false;
+        animationClock.invalidate();
+        chart->update();
+        return;
+    }
+
+    // Avoid restarting the same animation cycle over and over when multiple
+    // plane updates are emitted while an animation is already running.
+    if (animationActive && animationDriver
+        && animationDriver->state() == QAbstractAnimation::Running
+        && !animationReplayFromZeroPending) {
         chart->update();
         return;
     }
@@ -646,6 +656,7 @@ void Chart::Private::slotPlaneNeedUpdate()
     animationActive = true;
     animationProgress = 0.0;
     animationDriver->start();
+    animationClock.restart();
 }
 
 void Chart::Private::slotAnimationValueChanged(const QVariant &value)
@@ -661,6 +672,7 @@ void Chart::Private::slotAnimationFinished()
     animationActive = false;
     animationProgress = 1.0;
     animationReplayFromZeroActive = false;
+    animationClock.invalidate();
     chart->update();
 }
 
@@ -1678,11 +1690,23 @@ void Chart::paint(QPainter *painter, const QRect &target)
         return;
     }
 
+    const bool paintsToWidget = dynamic_cast<QWidget *>(painter->device()) != nullptr;
+
+    if (!paintsToWidget
+        && d->animationActive && d->animationDriver
+        && d->animationDriver->state() == QAbstractAnimation::Running
+        && d->animationDuration > 0 && d->animationClock.isValid()) {
+        const int elapsed = qMin(d->animationDuration, static_cast<int>(d->animationClock.elapsed()));
+        if (elapsed > d->animationDriver->currentTime()) {
+            d->animationDriver->setCurrentTime(elapsed);
+        }
+    }
+
     QPaintDevice *prevDevice = GlobalMeasureScaling::paintDevice();
     GlobalMeasureScaling::setPaintDevice(painter->device());
 
     // Output on a widget
-    if (dynamic_cast<QWidget *>(painter->device()) != nullptr) {
+    if (paintsToWidget) {
         GlobalMeasureScaling::setFactors(qreal(target.width()) / qreal(geometry().size().width()),
                                          qreal(target.height()) / qreal(geometry().size().height()));
     } else {
